@@ -12,13 +12,13 @@ Sending a CloudEvent involves more choices than receiving one:
 - The format may differ per destination, message type, and message purpose, and users need to override it for a single operation.
 - Replies are expected to use the format of the incoming message, and `ReplyToOriginator` would need the format of the message that started the saga, stored with the saga.
 
-The task force compared three scopes for the first release. Receiving only had the lowest estimated effort. Sending every business message as a CloudEvent was estimated at about three times that effort. Letting users choose which messages to send as CloudEvents was estimated at about six times that effort. The estimates had low confidence.
+Three scopes were considered for the first release. Receiving only had the lowest estimated effort. Sending every business message as a CloudEvent was estimated at about three times that effort. Letting users choose which messages to send as CloudEvents was estimated at about six times that effort. The estimates had low confidence.
 
 ## Decision
 
 The package receives CloudEvents and does not send them. It has no API for outgoing messages. Endpoints that receive CloudEvents send and publish regular NServiceBus messages.
 
-Sending is deferred until there is demand for it. When sending is designed, it has to meet these requirements from the task force's scenario analysis:
+Sending is deferred until there is demand for it. When sending is designed, it has to meet these requirements:
 
 - Every format and binding that the package receives can also be sent.
 - Users configure the outgoing format at three levels: an endpoint default, the routing configuration by destination or message type, and the options of a single send, publish, or reply. Each level overrides the previous one.
@@ -38,5 +38,5 @@ Sending is deferred until there is demand for it. When sending is designed, it h
 
 ## Alternative approaches
 
-- Send every business message as a CloudEvent, with replies, `ReplyToOriginator`, audit, and monitoring messages left for later. This supports systems that use CloudEvents throughout. It was rejected because endpoints that send CloudEvents could not communicate with endpoints that do not unwrap them, and because it was a larger first step than the task force wanted.
-- Let users choose which messages to send as CloudEvents, by message type, destination, and operation, with per-message serializers and `Reply` support. This covers the gradual adoption the task force expected. It was rejected for the first release because it was the largest effort, needed multiple outgoing serializers in Core and new routing configuration that had not been validated with users, and could make the initial configuration overwhelming. The requirements above come from this option, so it remains the expected direction.
+- Send every business message as a CloudEvent, with replies, `ReplyToOriginator`, audit, and monitoring messages left for later. This supports systems that use CloudEvents throughout. It was rejected because endpoints that send CloudEvents could not communicate with endpoints that do not unwrap them, and because it increased the initial release scope beyond receiving.
+- Let users choose which messages to send as CloudEvents, by message type, destination, and operation, with per-message serializers and `Reply` support. This supports gradual adoption alongside existing NServiceBus endpoints. It was rejected for the first release because it was the largest effort, needed multiple outgoing serializers in Core and new routing configuration that had not been validated with users, and could make the initial configuration overwhelming. The requirements above come from this option, so it remains the expected direction.
