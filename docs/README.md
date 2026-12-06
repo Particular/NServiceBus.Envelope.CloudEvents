@@ -2,7 +2,7 @@
 
 ## About this repository
 
-This repository adds CloudEvents envelope support to NServiceBus.
+This repository adds CloudEvents envelope support to NServiceBus. It supports receiving CloudEvents; sending is not supported.
 
 - `src/` — implementation and tests
 - `.github/workflows/` — CI pipelines
@@ -13,8 +13,26 @@ This repository adds CloudEvents envelope support to NServiceBus.
 - [Repository README](../README.md) — package overview and support links
 - [Contributing](https://docs.particular.net/platform/contributing) — contribution process
 
+## Architecture and design
+
+- [How receiving works](receiving.md) — where unwrapping runs, how each handler recognizes a CloudEvent, which headers it sets, and what audit, recoverability, and replies see
+
+## Upstream contracts
+
+- [CloudEvents 1.0.2 specification](https://github.com/cloudevents/spec/tree/v1.0.2/cloudevents) — the attributes, formats, and protocol bindings the handlers implement
+- [Envelope handlers](https://docs.particular.net/nservicebus/messaging/envelope-handlers) — the `IEnvelopeHandler` contract Core calls before the incoming pipeline
+- [NServiceBus: for downstream components](https://github.com/Particular/NServiceBus/blob/master/docs/README.md#for-downstream-components) — every contract NServiceBus documents for transports, persisters, and serializers
+
 ## Decisions and rationale
 
 - [Architecture and design decisions](decisions/)
+  - [Unwrap CloudEvents through Core's envelope handler seam](decisions/2025-10-08-unwrap-through-core-envelope-seam.md) — why unwrapping runs in Core before the pipeline rather than in transports or behaviors
+  - [Support receiving CloudEvents only](decisions/2025-10-08-support-receiving-only.md) — why sending is deferred, and the requirements a sending design has to meet
+  - [Map `source` to the reply address without supporting replies](decisions/2026-12-04-map-source-without-supporting-replies.md) — why `source` becomes `NServiceBus.ReplyToAddress` and how replies are expected to work
+
+### Decisions recorded in pull requests
+
+- Mapped types are written as assembly-qualified names separated by `;` and registered in the message metadata registry — [#156](https://github.com/Particular/NServiceBus.Envelope.CloudEvents/pull/156)
+- `IEnvelopeHandler` writes the unwrapped body into a pooled `IBufferWriter<byte>` instead of returning a new buffer — [NServiceBus#7585](https://github.com/Particular/NServiceBus/pull/7585)
 
 Keep this index current when a canonical source is added, replaced, or retired; link, do not copy.
