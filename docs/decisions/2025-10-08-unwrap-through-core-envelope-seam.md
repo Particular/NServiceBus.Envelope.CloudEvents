@@ -4,7 +4,7 @@ This record was written in December 2026, after the decision, from the pull requ
 
 ## Context
 
-Endpoints need to handle CloudEvents that cloud infrastructure delivers to their input queue, such as Azure Blob Storage events delivered by Event Grid to Azure Service Bus, and S3 notifications delivered to Amazon SQS. The CloudEvents envelope carries the identifier, the event type, and the payload in a format that NServiceBus does not read.
+Endpoints need to handle CloudEvents that cloud infrastructure delivers to their input queue, such as Azure Blob Storage events delivered by Event Grid to Azure Service Bus, and S3 notifications delivered to Amazon SQS. The CloudEvents envelope carries the identifier ([`id`](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#id)), the event type ([`type`](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#type)), and the payload ([`data`](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#event-data)) in a format that NServiceBus does not read.
 
 The design had to meet these constraints:
 
@@ -17,7 +17,7 @@ The design had to meet these constraints:
 
 Core exposes an envelope handler seam: the public `IEnvelopeHandler` interface and the `AddEnvelopeHandler<T>()` feature extension, introduced in [NServiceBus#7422](https://github.com/Particular/NServiceBus/pull/7422). Core runs the registered handlers after the transport hands over a message and before the incoming pipeline starts. The first handler that returns headers produces the message that enters the pipeline.
 
-This package implements the CloudEvents formats and bindings as envelope handlers and registers them from `CloudEventsFeature`. It parses JSON with `Utf8JsonReader` and has no dependency on a CloudEvents SDK. Transports are not changed.
+This package implements the CloudEvents [formats](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats) and [protocol bindings](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings) as envelope handlers and registers them from `CloudEventsFeature`. It parses JSON with `Utf8JsonReader` and has no dependency on a CloudEvents SDK. Transports are not changed.
 
 [How receiving works](../receiving.md) describes the resulting behavior.
 

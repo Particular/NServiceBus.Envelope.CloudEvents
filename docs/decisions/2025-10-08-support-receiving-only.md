@@ -8,8 +8,8 @@ The expected users run systems where NServiceBus endpoints exchange NServiceBus 
 
 Sending a CloudEvent involves more choices than receiving one:
 
-- A CloudEvent has an event format, such as JSON, and a protocol binding with a content mode, such as structured or binary. The usable bindings depend on the transport.
-- The message type has to be encoded as the CloudEvent `type`, which needs a mapping from the .NET type hierarchy to a string.
+- A CloudEvent has an [event format](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#event-format), such as [JSON](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md), and a [protocol binding](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#protocol-binding) with a content mode, such as [structured or binary](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#3-http-message-mapping). The usable bindings depend on the transport.
+- The message type has to be encoded as the CloudEvent [`type`](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#type), which needs a mapping from the .NET type hierarchy to a string.
 - The payload is serialized before it is wrapped. Different destinations may need different payload serializers, and Core supports one outgoing serializer per endpoint.
 - The format may differ per destination, message type, and message purpose, and users need to override it for a single operation.
 - Replies are expected to use the format of the incoming message, and `ReplyToOriginator` would need the format of the message that started the saga, stored with the saga.
