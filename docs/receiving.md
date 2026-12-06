@@ -1,6 +1,6 @@
 # How receiving works
 
-The package receives [CloudEvents][ce-spec] and does not send them. [Support receiving CloudEvents only](decisions/2025-10-08-support-receiving-only.md) records why. This page describes how an incoming CloudEvent becomes an NServiceBus message and what the rest of the endpoint sees.
+The package receives CloudEvents and does not send them. [Support receiving CloudEvents only](decisions/2025-10-08-support-receiving-only.md) records why. This page describes how an incoming CloudEvent becomes an NServiceBus message and what the rest of the endpoint sees.
 
 ## Where unwrapping runs
 
@@ -16,12 +16,12 @@ Satellites and the recoverability pipeline do not run envelope handlers.
 
 | Handler | Recognizes a message when | Invalid CloudEvent |
 |---|---|---|
-| [JSON structured][ce-json], strict (default) | `Content-Type` equals or contains [`application/cloudevents+json`][ce-json] | Throws when the body is not a JSON object, or when [`id`][ce-id], [`source`][ce-source], [`type`][ce-type], or both [`data` and `data_base64`][ce-json-data] are missing |
-| [JSON structured][ce-json], permissive | The body parses as a JSON object with a `type` property | Returns `null`, so the next handler is tried |
-| [HTTP binary][ce-http-binary] | [Headers][ce-http-headers] `ce-id`, `ce-source`, and `ce-type` are present, case insensitive | Recognition fails and the handler returns `null` |
-| [AMQP binary][ce-amqp-binary] | [Headers][ce-amqp-properties] `cloudEvents:id`, `cloudEvents:source`, and `cloudEvents:type` are present, case insensitive | Recognition fails and the handler returns `null` |
+| [JSON structured][ce-json], strict (default) | `Content-Type` equals or contains `application/cloudevents+json` | Throws when the body is not a JSON object, or when `id`, `source`, `type`, or both `data` and `data_base64` are missing |
+| JSON structured, permissive | The body parses as a JSON object with a `type` property | Returns `null`, so the next handler is tried |
+| [HTTP binary][ce-http-binary] | Headers `ce-id`, `ce-source`, and `ce-type` are present, case insensitive | Recognition fails and the handler returns `null` |
+| [AMQP binary][ce-amqp-binary] | Headers `cloudEvents:id`, `cloudEvents:source`, and `cloudEvents:type` are present, case insensitive | Recognition fails and the handler returns `null` |
 
-A handler that has recognized a message can still throw, for example when [`time`][ce-time] is not a valid timestamp. Core then tries the next handler, as described above.
+A handler that has recognized a message can still throw, for example when `time` is not a valid timestamp. Core then tries the next handler, as described above.
 
 No handler requires [`specversion`][ce-specversion] to be `1.0`. A missing or different value is logged and counted in a metric.
 
@@ -43,21 +43,21 @@ All three handlers start from a copy of the transport headers and then set these
 
 The structured handler also copies every attribute, including [extension attributes][ce-extensions] and the attributes in the table, to a header named after the attribute in lowercase. It skips `data`, `data_base64`, and attributes whose value is `null`. Object and array values are copied as JSON text. The binary handlers keep the `ce-` and `cloudEvents:` headers as they arrived.
 
-Core reads the message ID from the unwrapped headers. Outbox deduplication therefore uses the CloudEvent `id` alone. The CloudEvents specification makes only [`source` plus `id`][ce-source] unique, so two producers that reuse an `id` are treated as duplicates.
+Core reads the message ID from the unwrapped headers. Outbox deduplication therefore uses the CloudEvent `id` alone. The CloudEvents specification makes only `source` plus `id` unique, so two producers that reuse an `id` are treated as duplicates.
 
 ## Body extraction
 
-The binary handlers pass the body through unchanged. The structured handler writes:
+The binary handlers pass the body through unchanged. The structured handler writes the body from [`data` or `data_base64`][ce-json-data]:
 
-- the decoded [`data_base64`][ce-json-data] value, when present;
-- the [`data`][ce-json-data] string as UTF-8 text, when [`datacontenttype`][ce-datacontenttype] is present and does not end with `json`;
+- the decoded `data_base64` value, when present;
+- the `data` string as UTF-8 text, when `datacontenttype` is present and does not end with `json`;
 - the raw JSON of `data` otherwise.
 
 Core then deserializes the body with the serializer selected from `NServiceBus.ContentType`, like any other message.
 
 ## Type mapping
 
-`TypeMappings` maps a CloudEvent [`type`][ce-type] to one or more message types, with case-insensitive keys. An unmapped `type` is passed through as is.
+`TypeMappings` maps a CloudEvent `type` to one or more message types, with case-insensitive keys. An unmapped `type` is passed through as is.
 
 The handlers write the mapped types to `NServiceBus.EnclosedMessageTypes` in the format Core writes when it sends a message: assembly-qualified names separated by `;`. A message unwrapped from a CloudEvent therefore resolves the same way as a message sent by an NServiceBus endpoint. With dynamic type loading enabled, which is the default, Core loads these types by name even when nothing registered them.
 
@@ -74,7 +74,7 @@ Core writes the message type together with its base types and interfaces. The ha
 
 ## Replies
 
-`Reply` and `ReplyToOriginator` for a message that arrived as a CloudEvent send a regular NServiceBus message to the destination in `NServiceBus.ReplyToAddress`, which holds `source`. This is not a supported scenario. The reply reaches the producer only when `source` contains a destination that the transport can send to, and the CloudEvents specification [does not require that][ce-source]. On Azure Service Bus, the mapping also replaces the address that the transport reads from the native `ReplyTo` property. [Map `source` to the reply address without supporting replies](decisions/2026-12-04-map-source-without-supporting-replies.md) records the decision and the expected direction for sending.
+`Reply` and `ReplyToOriginator` for a message that arrived as a CloudEvent send a regular NServiceBus message to the destination in `NServiceBus.ReplyToAddress`, which holds `source`. This is not a supported scenario. The reply reaches the producer only when `source` contains a destination that the transport can send to, and the CloudEvents specification does not require that. On Azure Service Bus, the mapping also replaces the address that the transport reads from the native `ReplyTo` property. [Map `source` to the reply address without supporting replies](decisions/2026-12-04-map-source-without-supporting-replies.md) records the decision and the expected direction for sending.
 
 ## Metrics and logs
 
@@ -86,7 +86,6 @@ The package records three counters, tagged with the endpoint name and the envelo
 
 Core records its own envelope unwrapping metric for every handler invocation. The [CloudEvents documentation](https://docs.particular.net/nservicebus/cloudevents#metrics-and-logging) lists which signals each handler emits.
 
-[ce-spec]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md
 [ce-id]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#id
 [ce-source]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#source-1
 [ce-type]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#type
@@ -97,7 +96,6 @@ Core records its own envelope unwrapping metric for every handler invocation. Th
 [ce-json]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md#3-envelope
 [ce-json-data]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md#31-handling-of-data
 [ce-http-binary]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#31-binary-content-mode
-[ce-http-headers]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#3131-http-header-names
 [ce-amqp-binary]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/amqp-protocol-binding.md#31-binary-content-mode
 [ce-amqp-properties]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/amqp-protocol-binding.md#3131-amqp-application-property-names
 [ce-amqp-properties-main]: https://github.com/cloudevents/spec/blob/4e83ab338a0ac6df750b3575e87ff7b12b8a6dc2/cloudevents/bindings/amqp-protocol-binding.md#3131-amqp-application-property-names
