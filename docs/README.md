@@ -28,7 +28,7 @@ This repository adds CloudEvents envelope support to NServiceBus. It supports re
 - [Architecture and design decisions](decisions/)
   - [Unwrap CloudEvents through Core's envelope handler seam](decisions/2025-10-08-unwrap-through-core-envelope-seam.md) — why unwrapping runs in Core before the pipeline rather than in transports or behaviors
   - [Support receiving CloudEvents only](decisions/2025-10-08-support-receiving-only.md) — why sending is deferred, and the requirements a sending design has to meet
-  - [Map `source` to the reply address without supporting replies](decisions/2026-12-04-map-source-without-supporting-replies.md) — why `source` becomes `NServiceBus.ReplyToAddress` and how replies are expected to work
+  - [Reply to the CloudEvent `source` when sending is supported](decisions/2026-12-04-reply-to-source-when-sending.md) — how replies to CloudEvents are expected to work, and why `source` stays mapped to `NServiceBus.ReplyToAddress` until then
 
 ### Decisions recorded in pull requests
 
