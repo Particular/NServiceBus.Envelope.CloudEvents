@@ -32,7 +32,7 @@ This repository adds CloudEvents envelope support to NServiceBus. It supports re
 
 ### Decisions recorded in pull requests
 
-- Mapped types are written as assembly-qualified names separated by `;` and registered in the message metadata registry — [#156](https://github.com/Particular/NServiceBus.Envelope.CloudEvents/pull/156)
+- Mapped types are written to `NServiceBus.EnclosedMessageTypes` in the format Core writes when it sends a message, and are registered in the message metadata registry so they resolve when Core does not load types by name — [#156](https://github.com/Particular/NServiceBus.Envelope.CloudEvents/pull/156)
 - `IEnvelopeHandler` writes the unwrapped body into a pooled `IBufferWriter<byte>` instead of returning a new buffer — [NServiceBus#7585](https://github.com/Particular/NServiceBus/pull/7585)
 
 Keep this index current when a canonical source is added, replaced, or retired; link, do not copy.

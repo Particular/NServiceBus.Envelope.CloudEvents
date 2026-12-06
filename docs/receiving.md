@@ -57,7 +57,13 @@ Core then deserializes the body with the serializer selected from `NServiceBus.C
 
 ## Type mapping
 
-`TypeMappings` maps a CloudEvent `type` to one or more message types, with case-insensitive keys. The handlers write the mapped types to `NServiceBus.EnclosedMessageTypes` as assembly-qualified names separated by `;`, which Core can load without the types being registered. `CloudEventsFeature` also registers the mapped types in the message metadata registry, which covers endpoints with dynamic type loading disabled. [#156](https://github.com/Particular/NServiceBus.Envelope.CloudEvents/pull/156) records both choices. An unmapped `type` is passed through as is.
+`TypeMappings` maps a CloudEvent `type` to one or more message types, with case-insensitive keys. An unmapped `type` is passed through as is.
+
+The handlers write the mapped types to `NServiceBus.EnclosedMessageTypes` in the format Core writes when it sends a message: assembly-qualified names separated by `;`. A message unwrapped from a CloudEvent therefore resolves the same way as a message sent by an NServiceBus endpoint. With dynamic type loading enabled, which is the default, Core loads these types by name even when nothing registered them.
+
+With dynamic type loading disabled, or in strict registered-only mode, Core resolves only registered types. `CloudEventsFeature` therefore also registers the mapped types in the message metadata registry. [#156](https://github.com/Particular/NServiceBus.Envelope.CloudEvents/pull/156) records both choices.
+
+Core writes the message type together with its base types and interfaces. The handlers write only the mapped types. Core still invokes handlers for base types and interfaces, because it finds them from the resolved type.
 
 ## What the rest of the endpoint sees
 
