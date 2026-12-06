@@ -2,7 +2,7 @@
 
 ## Context
 
-All three envelope handlers set `NServiceBus.ReplyToAddress` from the CloudEvent [`source`](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#source-1). The mapping was added while the handlers were written for 1.0.0 ([#22](https://github.com/Particular/NServiceBus.Envelope.CloudEvents/pull/22)), and its rationale was not recorded. An internal discussion on 2026-12-04 established the intent: `source` identifies the producer, and a future sending feature should be able to reply to it. The task force's working notes support this. Their scenarios include `Reply` and `ReplyToOriginator` in the format of the incoming CloudEvent, and they recommended `Reply` for the first release before the scope was reduced to receiving only. The scenarios do not say which destination such a reply goes to.
+All three envelope handlers set `NServiceBus.ReplyToAddress` from the CloudEvent [`source`](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#source-1). The mapping was added in [#22](https://github.com/Particular/NServiceBus.Envelope.CloudEvents/pull/22). Its intent is that `source` identifies the producer, and that a future sending feature can reply to it. The scenarios analyzed for the first release include `Reply` and `ReplyToOriginator` in the format of the incoming CloudEvent, and `Reply` was recommended for the first release before the scope was reduced to receiving only. The scenarios do not say which destination such a reply goes to.
 
 The two values have different meanings:
 
