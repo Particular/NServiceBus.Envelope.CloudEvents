@@ -2,7 +2,7 @@
 
 ## Where unwrapping runs
 
-`EnableCloudEvents()` enables `CloudEventsFeature`, which registers one envelope handler per entry in `CloudEventsConfiguration.EnvelopeUnwrappers` through Core's `AddEnvelopeHandler<T>()`. The package adds no pipeline behaviors and needs no transport changes. [Implement CloudEvents as Core envelope handlers without an SDK](decisions/2025-10-08-implement-cloudevents-as-envelope-handlers.md) records why.
+`EnableCloudEvents()` enables `CloudEventsFeature`, which registers one envelope handler per entry in `CloudEventsConfiguration.EnvelopeUnwrappers` through Core's `AddEnvelopeHandler<T>()`. [Implement CloudEvents as Core envelope handlers without an SDK](decisions/2025-10-08-implement-cloudevents-as-envelope-handlers.md) records why.
 
 Core tries the handlers in order before the incoming pipeline starts, and the first handler that returns headers wins. When none matches, the message is processed as a regular NServiceBus message. [Envelope handlers](https://github.com/Particular/NServiceBus/blob/master/docs/envelope-handlers.md) describes the contract, including which receivers unwrap and how long the unwrapped body stays valid.
 
