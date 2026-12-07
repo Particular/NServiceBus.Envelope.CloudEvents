@@ -18,7 +18,7 @@ The handlers parse the JSON format with `Utf8JsonReader` and read binary mode at
 
 ## Consequences
 
-- Every transport that surfaces headers and a body supports the three content modes. How a native message property becomes a header stays in the transport.
+- Every transport supports the three content modes without changes. Binary mode and strict structured mode read headers, so they depend on how each transport maps native message properties, such as Azure Service Bus application properties or Amazon SQS message attributes, to headers.
 - Users can remove, add, and reorder content modes per endpoint, for example to disable binary mode or to try a permissive JSON parser first.
 - The package owns the parsing code and its conformance with the specification. In return, it adds no dependency for users and no SDK object allocations on the receive path.
 
