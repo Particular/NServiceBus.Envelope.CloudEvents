@@ -10,7 +10,6 @@ Core tries the handlers in order before the incoming pipeline starts, and the fi
 
 The default order is JSON structured, HTTP binary, AMQP binary ([`EnvelopeUnwrappers.cs`](../src/NServiceBus.Envelope.CloudEvents/EnvelopeUnwrappers.cs)). Users can remove, add, and reorder entries. `CloudEventsFeature` takes a copy of the configuration during endpoint setup, so changes made after the endpoint is created have no effect.
 
-
 ## How each handler recognizes a CloudEvent
 
 | Handler | Recognizes a message when | Invalid CloudEvent |
