@@ -1,7 +1,5 @@
 # How receiving works
 
-The package receives CloudEvents and does not send them. [Support receiving CloudEvents only](decisions/2025-10-08-support-receiving-only.md) records why. This page describes how an incoming CloudEvent becomes an NServiceBus message and what the rest of the endpoint sees.
-
 ## Where unwrapping runs
 
 `EnableCloudEvents()` enables `CloudEventsFeature`, which registers one envelope handler per entry in `CloudEventsConfiguration.EnvelopeUnwrappers` through Core's `AddEnvelopeHandler<T>()`. The package adds no pipeline behaviors and needs no transport changes. [Implement CloudEvents as Core envelope handlers without an SDK](decisions/2025-10-08-implement-cloudevents-as-envelope-handlers.md) records why.
