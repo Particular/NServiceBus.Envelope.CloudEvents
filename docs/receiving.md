@@ -4,13 +4,12 @@ The package receives CloudEvents and does not send them. [Support receiving Clou
 
 ## Where unwrapping runs
 
-`EnableCloudEvents()` enables `CloudEventsFeature`, which registers one envelope handler per entry in `CloudEventsConfiguration.EnvelopeUnwrappers` through Core's `AddEnvelopeHandler<T>()`. The package adds no pipeline behaviors and needs no transport changes. [Unwrap CloudEvents through Core's envelope handler seam](decisions/2025-10-08-unwrap-through-core-envelope-seam.md) records why.
+`EnableCloudEvents()` enables `CloudEventsFeature`, which registers one envelope handler per entry in `CloudEventsConfiguration.EnvelopeUnwrappers` through Core's `AddEnvelopeHandler<T>()`. The package adds no pipeline behaviors and needs no transport changes. [Implement CloudEvents as Core envelope handlers without an SDK](decisions/2025-10-08-implement-cloudevents-as-envelope-handlers.md) records why.
 
-Core runs the handlers for every message received by the main and instance-specific receivers, before the incoming pipeline starts. It tries them in order. The first handler that returns headers wins. When a handler returns `null` or throws, Core logs a warning for the exception, clears the body buffer, and tries the next handler. When no handler matches, Core treats the message as a regular NServiceBus message. The contract is described in [Envelope handlers](https://docs.particular.net/nservicebus/messaging/envelope-handlers).
+Core tries the handlers in order before the incoming pipeline starts, and the first handler that returns headers wins. When none matches, the message is processed as a regular NServiceBus message. [Envelope handlers](https://github.com/Particular/NServiceBus/blob/master/docs/envelope-handlers.md) describes the contract, including which receivers unwrap and how long the unwrapped body stays valid.
 
 The default order is JSON structured, HTTP binary, AMQP binary ([`EnvelopeUnwrappers.cs`](../src/NServiceBus.Envelope.CloudEvents/EnvelopeUnwrappers.cs)). Users can remove, add, and reorder entries. `CloudEventsFeature` takes a copy of the configuration during endpoint setup, so changes made after the endpoint is created have no effect.
 
-Satellites and the recoverability pipeline do not run envelope handlers.
 
 ## How each handler recognizes a CloudEvent
 
@@ -59,18 +58,17 @@ Core then deserializes the body with the serializer selected from `NServiceBus.C
 
 `TypeMappings` maps a CloudEvent `type` to one or more message types, with case-insensitive keys. An unmapped `type` is passed through as is.
 
-The handlers write the mapped types to `NServiceBus.EnclosedMessageTypes` in the format Core writes when it sends a message: assembly-qualified names separated by `;`. A message unwrapped from a CloudEvent therefore resolves the same way as a message sent by an NServiceBus endpoint. With dynamic type loading enabled, which is the default, Core loads these types by name even when nothing registered them.
+The handlers write the mapped types to `NServiceBus.EnclosedMessageTypes` in the format Core writes when it sends a message: assembly-qualified names separated by `;`. With dynamic type loading enabled, which is the default, Core loads these types by name even when nothing registered them. With dynamic type loading disabled, or in strict registered-only mode, Core resolves only registered types, so `CloudEventsFeature` also registers the mapped types. [The NServiceBus.EnclosedMessageTypes header](https://github.com/Particular/NServiceBus/blob/master/docs/enclosed-message-types.md) describes the format and how Core resolves it, and [#156](https://github.com/Particular/NServiceBus.Envelope.CloudEvents/pull/156) records both choices.
 
-With dynamic type loading disabled, or in strict registered-only mode, Core resolves only registered types. `CloudEventsFeature` therefore also registers the mapped types in the message metadata registry. [#156](https://github.com/Particular/NServiceBus.Envelope.CloudEvents/pull/156) records both choices.
-
-Core writes the message type together with its base types and interfaces. The handlers write only the mapped types. Core still invokes handlers for base types and interfaces, because it finds them from the resolved type.
+The handlers write only the mapped types, not their base types and interfaces. Core still invokes message handlers for base types and interfaces, because it finds them from the resolved type.
 
 ## What the rest of the endpoint sees
 
-- The incoming pipeline, handlers, sagas, and the outbox see only the unwrapped message.
+[Envelope handlers](https://github.com/Particular/NServiceBus/blob/master/docs/envelope-handlers.md#what-the-rest-of-the-endpoint-sees) describes what audit and recoverability see of an unwrapped message. For CloudEvents this means:
+
 - Audit sends the unwrapped body and headers, including the copied CloudEvents attributes.
-- Recoverability works on the message as the transport received it. Delayed retries send the original CloudEvent back to the input queue, where it is unwrapped again. The error queue receives the original CloudEvent with the fault headers added, so a retry from ServiceControl is also unwrapped again.
-- Recoverability reads the message ID from the transport headers. A CloudEvent has no `NServiceBus.MessageId` header, so recoverability uses the native message ID while the pipeline uses the CloudEvent `id`. [#155](https://github.com/Particular/NServiceBus.Envelope.CloudEvents/pull/155) describes the effect on tests.
+- Delayed retries and the error queue carry the original CloudEvent, which is unwrapped again when it is retried.
+- A CloudEvent has no `NServiceBus.MessageId` header, so recoverability uses the native message ID while the pipeline, the outbox, and audit use the CloudEvent `id`.
 
 ## Replies
 

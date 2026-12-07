@@ -33,7 +33,7 @@ Sending is deferred until there is demand for it. When sending is designed, it h
 
 - An endpoint that has to send a CloudEvent builds it outside this package, for example with a transport SDK. Users who expect sending may not try the package, and comparable frameworks support sending. This is accepted until demand for sending is clear.
 - `Reply` and `ReplyToOriginator` for a message that arrived as a CloudEvent are not a supported scenario until sending is designed.
-- The receive design could constrain sending. To reduce that risk, unwrapping runs in Core rather than in each transport, so a wrapping step can be added in Core next to it ([Unwrap CloudEvents through Core's envelope handler seam](2025-10-08-unwrap-through-core-envelope-seam.md)).
+- The receive design could constrain sending. To reduce that risk, unwrapping runs in Core rather than in each transport, so a wrapping step can be added in Core next to it ([Unwrap envelopes in Core before the incoming pipeline](https://github.com/Particular/NServiceBus/blob/master/docs/decisions/2025-10-01-unwrap-envelopes-in-core-before-the-incoming-pipeline.md)).
 - `ReplyToOriginator` in the incoming format needs saga state that stores the format. Not every saga persister can store additional metadata, so this requirement depends on saga persistence changes.
 
 ## Alternative approaches
