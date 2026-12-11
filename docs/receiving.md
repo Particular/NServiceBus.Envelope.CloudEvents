@@ -69,7 +69,7 @@ The handlers write only the mapped types, not their base types and interfaces. C
 
 ## Replies
 
-`Reply` and `ReplyToOriginator` for a message that arrived as a CloudEvent send a regular NServiceBus message to the destination in `NServiceBus.ReplyToAddress`, which holds `source`. This is not a supported scenario. The reply reaches the producer only when `source` contains a destination that the transport can send to, and the CloudEvents specification does not require that. On Azure Service Bus, the mapping also replaces the address that the transport reads from the native `ReplyTo` property.
+`Reply` and `ReplyToOriginator` for a message that arrived as a CloudEvent send a regular NServiceBus message to the destination in `NServiceBus.ReplyToAddress`, which holds `source`. This is not a supported scenario. The reply reaches the producer only when `source` contains a destination that the transport can send to, and the CloudEvents specification does not require that. On Azure Service Bus, the mapping also replaces the address that the transport reads from the native `ReplyTo` property. [Reply to the CloudEvent `source` when sending is supported](decisions/2026-12-04-reply-to-source-when-sending.md) records how replies are expected to work.
 
 ## Metrics and logs
 

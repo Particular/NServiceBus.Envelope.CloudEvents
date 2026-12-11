@@ -29,6 +29,7 @@ This repository adds CloudEvents envelope support to NServiceBus. It supports re
 - [Architecture and design decisions](decisions/)
   - [Implement CloudEvents as Core envelope handlers without an SDK](decisions/2025-10-08-implement-cloudevents-as-envelope-handlers.md) — why each content mode is a separate envelope handler and why the package parses CloudEvents itself; [NServiceBus: unwrap envelopes in Core before the incoming pipeline](https://github.com/Particular/NServiceBus/blob/master/docs/decisions/2025-10-01-unwrap-envelopes-in-core-before-the-incoming-pipeline.md) records why unwrapping runs in Core
   - [Support receiving CloudEvents only](decisions/2025-10-08-support-receiving-only.md) — why sending is deferred, and the requirements a sending design has to meet
+  - [Reply to the CloudEvent `source` when sending is supported](decisions/2026-12-04-reply-to-source-when-sending.md) — how replies to CloudEvents are expected to work, and why `source` stays mapped to `NServiceBus.ReplyToAddress` until then
 
 ### Decisions recorded in pull requests
 
