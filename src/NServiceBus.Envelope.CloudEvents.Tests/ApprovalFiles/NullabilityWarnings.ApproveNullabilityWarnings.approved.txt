@@ -1,0 +1,3 @@
+The following nullable warnings are present in NServiceBus.Envelope.CloudEvents.csproj.
+Changes that make this list longer should not be approved.
+-----
