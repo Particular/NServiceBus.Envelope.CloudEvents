@@ -12,7 +12,7 @@ The default order is JSON structured, HTTP binary, AMQP binary ([`EnvelopeUnwrap
 
 | Handler | Recognizes a message when | Invalid CloudEvent |
 |---|---|---|
-| [JSON structured][ce-json], strict (default) | `Content-Type` equals or contains `application/cloudevents+json` | Throws when the body is not a JSON object, or when `id`, `source`, `type`, or both `data` and `data_base64` are missing |
+| [JSON structured][ce-json], strict (default) | `NServiceBus.ContentType` equals or contains `application/cloudevents+json` | Throws when the body is not a JSON object, or when `id`, `source`, `type`, or both `data` and `data_base64` are missing |
 | JSON structured, permissive | The body parses as a JSON object with a `type` property | Returns `null`, so the next handler is tried |
 | [HTTP binary][ce-http-binary] | Headers `ce-id`, `ce-source`, and `ce-type` are present, case insensitive | Recognition fails and the handler returns `null` |
 | [AMQP binary][ce-amqp-binary] | Headers `cloudEvents:id`, `cloudEvents:source`, and `cloudEvents:type` are present, case insensitive | Recognition fails and the handler returns `null` |
@@ -21,7 +21,11 @@ A handler that has recognized a message can still throw, for example when `time`
 
 No handler requires [`specversion`][ce-specversion] to be `1.0`. A missing or different value is logged and counted in a metric.
 
-Permissive mode parses every body. A regular NServiceBus JSON message that has a top-level `type` property can therefore be unwrapped as a CloudEvent. Strict mode avoids this by checking `Content-Type` first.
+Permissive mode parses every body. A regular NServiceBus JSON message that has a top-level `type` property can therefore be unwrapped as a CloudEvent. The JSON structured handler runs first by default, so the same applies to a binary-mode CloudEvent whose data has a top-level `type` property: the binary handler never sees it. Strict mode avoids both by checking `NServiceBus.ContentType` first.
+
+Strict mode reads `NServiceBus.ContentType`, not a native content type. Azure Service Bus and RabbitMQ set that header from the native content type of the message. On other transports, the producer has to set a header or message attribute named `NServiceBus.ContentType`.
+
+The binary handlers recognize a binding by the header prefix, whatever the transport. They use the header values as they arrive: they do not percent-decode `ce-` values, which the [HTTP binding][ce-http-values] requires, and they do not set `NServiceBus.ContentType` from the content type of the message. On Azure Service Bus and RabbitMQ, the transport sets that header from the native content type; on other transports, Core deserializes the body with the main serializer unless the producer sets the header.
 
 AMQP binary accepts only the `cloudEvents:` prefix, which is the [prefix in CloudEvents 1.0.2][ce-amqp-properties]. The [draft on the specification `main` branch][ce-amqp-properties-main] also allows `cloudEvents_`.
 
@@ -91,6 +95,7 @@ Core records its own envelope unwrapping metric for every handler invocation. Th
 [ce-json]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md#3-envelope
 [ce-json-data]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md#31-handling-of-data
 [ce-http-binary]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#31-binary-content-mode
+[ce-http-values]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#3132-http-header-values
 [ce-amqp-binary]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/amqp-protocol-binding.md#31-binary-content-mode
 [ce-amqp-properties]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/amqp-protocol-binding.md#3131-amqp-application-property-names
 [ce-amqp-properties-main]: https://github.com/cloudevents/spec/blob/4e83ab338a0ac6df750b3575e87ff7b12b8a6dc2/cloudevents/bindings/amqp-protocol-binding.md#3131-amqp-application-property-names
