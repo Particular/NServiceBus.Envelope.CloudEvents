@@ -23,14 +23,14 @@ public class When_receiving_native_json_structured : NServiceBusAcceptanceTest
                         }
                         """;
 
-    [Test, CancelAfter(120_000)]
-    public async Task Strict_mode_unwraps_when_the_NServiceBus_ContentType_attribute_is_set(CancellationToken cancellationToken = default)
+    [Test]
+    public async Task Strict_mode_unwraps_when_the_NServiceBus_ContentType_attribute_is_set()
     {
         var context = await Scenario.Define<Context>()
             .WithEndpoint<StrictReceiver>(c => c.When(_ => NativeSqsMessage.Send<StrictReceiver>(
                 new() { { Headers.ContentType, "application/cloudevents+json; charset=utf-8" } }, Body)))
             .Done(c => c.Received)
-            .Run(cancellationToken);
+            .Run();
 
         using (Assert.EnterMultipleScope())
         {
@@ -39,13 +39,13 @@ public class When_receiving_native_json_structured : NServiceBusAcceptanceTest
         }
     }
 
-    [Test, CancelAfter(120_000)]
-    public async Task Permissive_mode_unwraps_without_attributes(CancellationToken cancellationToken = default)
+    [Test]
+    public async Task Permissive_mode_unwraps_without_attributes()
     {
         var context = await Scenario.Define<Context>()
             .WithEndpoint<PermissiveReceiver>(c => c.When(_ => NativeSqsMessage.Send<PermissiveReceiver>([], Body)))
             .Done(c => c.Received)
-            .Run(cancellationToken);
+            .Run();
 
         using (Assert.EnterMultipleScope())
         {
@@ -56,28 +56,28 @@ public class When_receiving_native_json_structured : NServiceBusAcceptanceTest
 
     // A limitation rather than a deviation, because CloudEvents defines no SQS binding: SQS has no native content type,
     // and the transport keeps attribute names, so a content-type attribute does not become NServiceBus.ContentType.
-    [Test, CancelAfter(120_000)]
-    public async Task Strict_mode_does_not_unwrap_when_only_a_content_type_attribute_is_set(CancellationToken cancellationToken = default)
+    [Test]
+    public async Task Strict_mode_does_not_unwrap_when_only_a_content_type_attribute_is_set()
     {
         var context = await Scenario.Define<Context>()
             .WithEndpoint<StrictReceiver>(c => c
                 .DoNotFailOnErrorMessages()
                 .When(_ => NativeSqsMessage.Send<StrictReceiver>(new() { { "content-type", "application/cloudevents+json; charset=utf-8" } }, Body)))
             .Done(c => !c.FailedMessages.IsEmpty)
-            .Run(cancellationToken);
+            .Run();
 
         AssertNotUnwrapped(context);
     }
 
-    [Test, CancelAfter(120_000)]
-    public async Task Strict_mode_does_not_unwrap_without_attributes(CancellationToken cancellationToken = default)
+    [Test]
+    public async Task Strict_mode_does_not_unwrap_without_attributes()
     {
         var context = await Scenario.Define<Context>()
             .WithEndpoint<StrictReceiver>(c => c
                 .DoNotFailOnErrorMessages()
                 .When(_ => NativeSqsMessage.Send<StrictReceiver>([], Body)))
             .Done(c => !c.FailedMessages.IsEmpty)
-            .Run(cancellationToken);
+            .Run();
 
         AssertNotUnwrapped(context);
     }

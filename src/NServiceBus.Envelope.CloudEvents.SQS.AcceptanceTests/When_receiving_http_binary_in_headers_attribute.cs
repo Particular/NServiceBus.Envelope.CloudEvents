@@ -10,8 +10,8 @@ public class When_receiving_http_binary_in_headers_attribute : NServiceBusAccept
 {
     const string CloudEventId = "H234-1234-1234";
 
-    [Test, CancelAfter(120_000)]
-    public async Task Should_unwrap_from_the_headers_in_the_attribute(CancellationToken cancellationToken = default)
+    [Test]
+    public async Task Should_unwrap_from_the_headers_in_the_attribute()
     {
         var headers = JsonSerializer.Serialize(new Dictionary<string, string>
         {
@@ -27,7 +27,7 @@ public class When_receiving_http_binary_in_headers_attribute : NServiceBusAccept
                 new() { { "NServiceBus.AmazonSQS.Headers", headers } },
                 """{ "appinfoA" : "abc" }""")))
             .Done(c => c.Received)
-            .Run(cancellationToken);
+            .Run();
 
         using (Assert.EnterMultipleScope())
         {
