@@ -18,13 +18,13 @@ public class When_receiving_http_binary_with_xml_data : NServiceBusAcceptanceTes
         { contentTypeAttribute, contentType }
     };
 
-    [Test, CancelAfter(120_000)]
-    public async Task Should_use_the_deserializer_named_by_the_NServiceBus_ContentType_attribute(CancellationToken cancellationToken = default)
+    [Test]
+    public async Task Should_use_the_deserializer_named_by_the_NServiceBus_ContentType_attribute()
     {
         var context = await Scenario.Define<Context>()
             .WithEndpoint<Receiver>(c => c.When(_ => NativeSqsMessage.Send<Receiver>(CloudEventAttributes(Headers.ContentType, ContentTypes.Xml), Body)))
             .Done(c => c.Received)
-            .Run(cancellationToken);
+            .Run();
 
         Assert.That(context.AppInfoA, Is.EqualTo("abc"));
     }

@@ -27,8 +27,8 @@ public class When_receiving_native_json_structured : NServiceBusAcceptanceTest
                         }
                         """;
 
-    [Test, CancelAfter(120_000)]
-    public async Task Should_unwrap_in_strict_mode_from_the_native_content_type(CancellationToken cancellationToken = default)
+    [Test]
+    public async Task Should_unwrap_in_strict_mode_from_the_native_content_type()
     {
         var context = await Scenario.Define<Context>()
             .WithEndpoint<Receiver>(c => c.When(async _ =>
@@ -40,7 +40,7 @@ public class When_receiving_native_json_structured : NServiceBusAcceptanceTest
                 await sender.SendMessageAsync(new ServiceBusMessage(Body) { ContentType = "application/cloudevents+json; charset=utf-8" });
             }))
             .Done(c => c.Received)
-            .Run(cancellationToken);
+            .Run();
 
         using (Assert.EnterMultipleScope())
         {
