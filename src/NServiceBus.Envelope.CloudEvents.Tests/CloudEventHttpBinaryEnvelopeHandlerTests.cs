@@ -191,6 +191,28 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
         });
     }
 
+    // Locks in incorrect behavior: the HTTP binding requires percent-decoding header values, so the message ID should be "order 1".
+    // https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#3132-http-header-values
+    [Test]
+    public void Should_not_percent_decode_header_values()
+    {
+        NativeHeaders["ce-id"] = "order%201";
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.MessageId], Is.EqualTo("order%201"));
+    }
+
+    // Locks in incorrect behavior: RabbitMQ turns an AMQP timestamp into the NServiceBus wire format, which the handler cannot parse.
+    // The AMQP binding requires accepting native timestamps, so the handler should unwrap this message.
+    [Test]
+    public void Should_throw_for_time_in_the_NServiceBus_wire_format()
+    {
+        NativeHeaders["ce-time"] = "2023-10-10 10:00:00:000000 Z";
+
+        Assert.That(() => RunEnvelopHandlerTest(), Throws.TypeOf<FormatException>());
+    }
+
     (Dictionary<string, string> headers, ReadOnlyMemory<byte> body)? RunEnvelopHandlerTest()
     {
         var bodyWriter = new ArrayBufferWriter<byte>();

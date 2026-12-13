@@ -29,7 +29,8 @@ public class When_receiving_http_binary_with_xml_data : NServiceBusAcceptanceTes
         Assert.That(context.AppInfoA, Is.EqualTo("abc"));
     }
 
-    // The binary handlers do not set NServiceBus.ContentType from the content type of the message, so Core would use the main serializer.
+    // Locks in incorrect behavior: in binary mode the content type of the message is the datacontenttype, which should select the deserializer.
+    // The binary handlers do not set NServiceBus.ContentType from it, so Core would use the main serializer.
     [Test, CancelAfter(120_000)]
     public async Task Should_not_set_NServiceBus_ContentType_from_the_content_type_attribute(CancellationToken cancellationToken = default)
     {

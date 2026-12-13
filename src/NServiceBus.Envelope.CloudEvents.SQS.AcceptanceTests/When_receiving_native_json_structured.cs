@@ -54,7 +54,8 @@ public class When_receiving_native_json_structured : NServiceBusAcceptanceTest
         }
     }
 
-    // SQS has no native content type, and the transport keeps attribute names, so a content-type attribute does not become NServiceBus.ContentType.
+    // A limitation rather than a deviation, because CloudEvents defines no SQS binding: SQS has no native content type,
+    // and the transport keeps attribute names, so a content-type attribute does not become NServiceBus.ContentType.
     [Test, CancelAfter(120_000)]
     public async Task Strict_mode_does_not_unwrap_when_only_a_content_type_attribute_is_set(CancellationToken cancellationToken = default)
     {
