@@ -2,6 +2,7 @@ namespace NServiceBus.AcceptanceTests;
 
 using AcceptanceTesting;
 using EndpointTemplates;
+using NServiceBus.Pipeline;
 using NUnit.Framework;
 
 public class When_receiving_http_binary_with_xml_data : NServiceBusAcceptanceTest
@@ -28,10 +29,43 @@ public class When_receiving_http_binary_with_xml_data : NServiceBusAcceptanceTes
         Assert.That(context.AppInfoA, Is.EqualTo("abc"));
     }
 
+    // Fails today: in binary mode the content type of the message is the datacontenttype, but the binary handlers
+    // do not set NServiceBus.ContentType from it, so Core deserializes the body with the main serializer.
+    [Test, CancelAfter(120_000)]
+    public async Task Should_set_NServiceBus_ContentType_from_the_content_type_attribute(CancellationToken cancellationToken = default)
+    {
+        var context = await Scenario.Define<Context>()
+            .WithEndpoint<HeaderCapturingReceiver>(c => c.When(_ => NativeSqsMessage.Send<HeaderCapturingReceiver>(CloudEventAttributes("content-type", ContentTypes.Xml), Body)))
+            .Done(c => c.UnwrappedHeaders != null)
+            .Run(cancellationToken);
+
+        Assert.That(context.UnwrappedHeaders.GetValueOrDefault(Headers.ContentType), Is.EqualTo(ContentTypes.Xml));
+    }
+
     public class Context : ScenarioContext
     {
         public bool Received { get; set; }
         public string AppInfoA { get; set; }
+        public Dictionary<string, string> UnwrappedHeaders { get; set; }
+    }
+
+    public class HeaderCapturingReceiver : EndpointConfigurationBuilder
+    {
+        public HeaderCapturingReceiver() => EndpointSetup<DefaultServer, Context>((c, testContext) =>
+        {
+            c.GetCloudEventsConfiguration().TypeMappings.Add("com.example.someevent", [typeof(Message)]);
+            c.Pipeline.Register(new CaptureHeadersAndStop(testContext), "Captures the unwrapped headers before deserialization");
+        });
+
+        // Stops before deserialization: a failed unwrapped message has a different message ID in recoverability than in the pipeline, and the acceptance framework does not match the two.
+        class CaptureHeadersAndStop(Context testContext) : IBehavior<IIncomingPhysicalMessageContext, IIncomingPhysicalMessageContext>
+        {
+            public Task Invoke(IIncomingPhysicalMessageContext context, Func<IIncomingPhysicalMessageContext, Task> next)
+            {
+                testContext.UnwrappedHeaders = new Dictionary<string, string>(context.Message.Headers);
+                return Task.CompletedTask;
+            }
+        }
     }
 
     public class Receiver : EndpointConfigurationBuilder
