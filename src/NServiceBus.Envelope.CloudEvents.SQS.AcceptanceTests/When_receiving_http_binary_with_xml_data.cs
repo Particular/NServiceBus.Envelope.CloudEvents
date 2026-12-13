@@ -31,13 +31,13 @@ public class When_receiving_http_binary_with_xml_data : NServiceBusAcceptanceTes
 
     // Fails today: in binary mode the content type of the message is the datacontenttype, but the binary handlers
     // do not set NServiceBus.ContentType from it, so Core deserializes the body with the main serializer.
-    [Test, CancelAfter(120_000)]
-    public async Task Should_set_NServiceBus_ContentType_from_the_content_type_attribute(CancellationToken cancellationToken = default)
+    [Test]
+    public async Task Should_set_NServiceBus_ContentType_from_the_content_type_attribute()
     {
         var context = await Scenario.Define<Context>()
             .WithEndpoint<HeaderCapturingReceiver>(c => c.When(_ => NativeSqsMessage.Send<HeaderCapturingReceiver>(CloudEventAttributes("content-type", ContentTypes.Xml), Body)))
             .Done(c => c.UnwrappedHeaders != null)
-            .Run(cancellationToken);
+            .Run();
 
         Assert.That(context.UnwrappedHeaders.GetValueOrDefault(Headers.ContentType), Is.EqualTo(ContentTypes.Xml));
     }
