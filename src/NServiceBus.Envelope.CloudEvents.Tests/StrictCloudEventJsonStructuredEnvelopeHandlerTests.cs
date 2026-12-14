@@ -253,14 +253,18 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
             RunEnvelopHandlerTest();
         });
 
+    // Fails today: the handler throws NotSupportedException. Data is optional in a CloudEvent, so the event should be unwrapped with an empty body.
+    // https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#event-data
     [Test]
-    public void Should_throw_when_data_properties_are_missing() =>
-        Assert.Throws<NotSupportedException>(() =>
-        {
-            Payload.Remove("data");
-            Payload.Remove("data_base64");
-            RunEnvelopHandlerTest();
-        });
+    public void Should_unwrap_with_an_empty_body_when_data_properties_are_missing()
+    {
+        Payload.Remove("data");
+        Payload.Remove("data_base64");
+
+        var actual = RunEnvelopHandlerTest();
+
+        Assert.That(actual!.Value.Item2.IsEmpty, Is.True);
+    }
 
     [Test]
     [TestCase("type")]
@@ -290,8 +294,9 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
         });
     }
 
+    // Fails today: the handler records the event as invalid. Data is optional in a CloudEvent, so the event is valid.
     [Test]
-    public void Should_record_metric_when_data_properties_are_missing()
+    public void Should_not_record_invalid_message_metric_when_data_properties_are_missing()
     {
         try
         {
@@ -301,19 +306,10 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
         }
         catch
         {
-            // Ignored
+            // Ignored, so that the metric is asserted even while the handler throws.
         }
 
-        var invalidMessageCounterSnapshot = InvalidMessageCounter.GetMeasurementSnapshot();
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(invalidMessageCounterSnapshot.Count, Is.EqualTo(1));
-            Assert.That(invalidMessageCounterSnapshot[0].Value, Is.EqualTo(1));
-            Assert.That(invalidMessageCounterSnapshot[0].Tags["nservicebus.endpoint"], Is.EqualTo(TestEndpointName));
-            Assert.That(invalidMessageCounterSnapshot[0].Tags["nservicebus.envelope.cloud_events.received.envelope_type"],
-                Is.EqualTo(CloudEventsMetrics.CloudEventTypes.JSON_STRUCTURED_STRICT));
-        });
+        Assert.That(InvalidMessageCounter.GetMeasurementSnapshot(), Is.Empty);
     }
 
     [Test]

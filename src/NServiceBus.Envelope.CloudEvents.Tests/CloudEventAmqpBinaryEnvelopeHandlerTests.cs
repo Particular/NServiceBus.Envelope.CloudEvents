@@ -202,6 +202,19 @@ class CloudEventAmqpBinaryEnvelopeHandlerTests
         Assert.That(actual, Is.Null);
     }
 
+    // Fails today: RabbitMQ turns an AMQP timestamp into the NServiceBus wire format, and the handler throws FormatException.
+    // The AMQP binding maps the Timestamp type to the AMQP timestamp type; fixing this in the handler or in the transport is open.
+    // https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/amqp-protocol-binding.md#3132-amqp-application-property-values
+    [Test]
+    public void Should_accept_time_in_the_NServiceBus_wire_format()
+    {
+        NativeHeaders["cloudEvents:time"] = "2023-10-10 10:00:00:000000 Z";
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.TimeSent], Is.EqualTo("2023-10-10 10:00:00:000000 Z"));
+    }
+
     (Dictionary<string, string> headers, ReadOnlyMemory<byte> body)? RunEnvelopHandlerTest()
     {
         var bodyWriter = new ArrayBufferWriter<byte>();
