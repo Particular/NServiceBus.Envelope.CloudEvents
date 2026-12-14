@@ -16,8 +16,9 @@ public class When_binary_message_data_has_a_type_property : NServiceBusAcceptanc
         Assert.That(context.UnwrappedHeaders[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(Message).AssemblyQualifiedName));
     }
 
-    // Fails today: the permissive JSON structured handler runs first and unwraps the data of this binary-mode CloudEvent
-    // as if it were the envelope, so NServiceBus.EnclosedMessageTypes is "Express" and the body is empty.
+    // Fails today: with the default unwrapper order, the permissive JSON structured handler runs first and unwraps the data
+    // of this binary-mode CloudEvent as if it were the envelope. Permissive mode is not part of the specification, so this
+    // asks whether the default order should change, not whether the handler follows the specification.
     [Test]
     public async Task Permissive_mode_leaves_it_to_the_binary_handler()
     {

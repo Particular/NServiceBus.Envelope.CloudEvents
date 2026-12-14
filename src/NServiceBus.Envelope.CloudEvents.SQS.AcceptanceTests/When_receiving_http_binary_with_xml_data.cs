@@ -29,8 +29,9 @@ public class When_receiving_http_binary_with_xml_data : NServiceBusAcceptanceTes
         Assert.That(context.AppInfoA, Is.EqualTo("abc"));
     }
 
-    // Fails today: in binary mode the content type of the message is the datacontenttype, but the binary handlers
-    // do not set NServiceBus.ContentType from it, so Core deserializes the body with the main serializer.
+    // Fails today: the message carries datacontenttype as a content-type attribute, as HTTP Binary carries it in Content-Type,
+    // and has no ce-datacontenttype. The binary handlers do not set NServiceBus.ContentType from it, so Core uses the main serializer.
+    // CloudEvents defines no SQS binding, so reading content-type here is a choice, not a specification requirement.
     [Test]
     public async Task Should_set_NServiceBus_ContentType_from_the_content_type_attribute()
     {
