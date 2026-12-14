@@ -27,9 +27,8 @@ Permissive mode parses every body. A regular NServiceBus JSON message that has a
 
 Strict mode reads `NServiceBus.ContentType`, not a native content type. A structured CloudEvent carries its content type in the protocol's own content-type field, such as the [HTTP `Content-Type` header][ce-http-structured-ct] or the [AMQP `content-type` property][ce-amqp-structured-ct]. Azure Service Bus and RabbitMQ copy that field into `NServiceBus.ContentType` so that Core can select the deserializer, and strict mode relies on that mapping ([Azure Service Bus](https://docs.particular.net/transports/azure-service-bus/native-integration), [RabbitMQ](https://docs.particular.net/transports/rabbitmq/native-integration)). On other transports, the producer has to set a header or message attribute named `NServiceBus.ContentType`, as described for [Amazon SQS](https://docs.particular.net/transports/sqs/native-integration) and [Google Pub/Sub](https://docs.particular.net/transports/google-pub-sub/transaction-support#message-headers). The [Google Pub/Sub binding][ce-pubsub] puts the content type in a `content-type` attribute, which the Pub/Sub transport passes on as a header with that name, so strict mode does not recognize those messages. This follows from the transport code and is not covered by a test.
 
-The binary handlers recognize a binding by the header prefix, whatever the transport. They use the header values as they arrive: they do not percent-decode `ce-` values, which the [HTTP binding][ce-http-values] requires, and they do not set `NServiceBus.ContentType` from the content type of the message. On Azure Service Bus and RabbitMQ, the transport sets that header from the native content type; on other transports, Core deserializes the body with the main serializer unless the producer sets the header.
+The binary handlers recognize a binding by the header prefix, whatever the transport.. They do not set `NServiceBus.ContentType` from the content type of the message. On Azure Service Bus and RabbitMQ, the transport sets that header from the native content type; on other transports, Core deserializes the body with the main serializer unless the producer sets the header.
 
-AMQP binary accepts only the `cloudEvents:` prefix, which is the [prefix in CloudEvents 1.0.2][ce-amqp-properties]. The [draft on the specification `main` branch][ce-amqp-properties-main] also allows `cloudEvents_`.
 
 ## Header mapping
 
@@ -97,10 +96,7 @@ Core records its own envelope unwrapping metric for every handler invocation. Th
 [ce-json]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md#3-envelope
 [ce-json-data]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md#31-handling-of-data
 [ce-http-binary]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#31-binary-content-mode
-[ce-http-values]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#3132-http-header-values
 [ce-http-structured-ct]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#321-http-content-type
 [ce-amqp-structured-ct]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/amqp-protocol-binding.md#321-amqp-content-type
 [ce-pubsub]: https://github.com/googleapis/google-cloudevents/blob/main/docs/spec/pubsub.md#321-content-type
 [ce-amqp-binary]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/amqp-protocol-binding.md#31-binary-content-mode
-[ce-amqp-properties]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/amqp-protocol-binding.md#3131-amqp-application-property-names
-[ce-amqp-properties-main]: https://github.com/cloudevents/spec/blob/4e83ab338a0ac6df750b3575e87ff7b12b8a6dc2/cloudevents/bindings/amqp-protocol-binding.md#3131-amqp-application-property-names
