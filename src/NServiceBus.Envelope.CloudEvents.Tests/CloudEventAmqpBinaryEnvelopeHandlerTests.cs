@@ -191,6 +191,17 @@ class CloudEventAmqpBinaryEnvelopeHandlerTests
         });
     }
 
+    // CloudEvents 1.0.2 defines only the cloudEvents: prefix. The draft on the specification main branch also allows cloudEvents_.
+    [Test]
+    public void Should_return_null_for_the_draft_underscore_prefix()
+    {
+        NativeHeaders = NativeHeaders.ToDictionary(h => h.Key.Replace("cloudEvents:", "cloudEvents_"), h => h.Value);
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body)? actual = RunEnvelopHandlerTest();
+
+        Assert.That(actual, Is.Null);
+    }
+
     (Dictionary<string, string> headers, ReadOnlyMemory<byte> body)? RunEnvelopHandlerTest()
     {
         var bodyWriter = new ArrayBufferWriter<byte>();

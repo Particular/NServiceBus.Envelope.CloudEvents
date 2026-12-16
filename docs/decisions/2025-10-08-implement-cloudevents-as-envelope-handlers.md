@@ -18,7 +18,11 @@ The handlers parse the JSON format with `Utf8JsonReader` and read binary mode at
 
 ## Consequences
 
-- Every transport supports the three content modes without changes. Recognition depends on how each transport maps native message properties, such as Azure Service Bus application properties or Amazon SQS message attributes, to headers: binary mode needs the CloudEvents attribute headers, and strict structured mode needs `Content-Type`. Permissive structured mode recognizes a CloudEvent from the body alone.
+- The handlers need no transport changes, but what a transport can deliver to them depends on how it maps native message properties, such as Azure Service Bus application properties or Amazon SQS message attributes, to headers. Accepted for receiving; the differences are:
+  - Binary mode needs the CloudEvents attribute headers. The handlers recognize a binding by its prefix, not by the transport. The Google Pub/Sub binding and the RabbitMQ binding that Knative maintains both use `ce-`, which the HTTP binary handler reads. CloudEvents defines no binding for Amazon SQS or the SQL transport, so `ce-` attributes or headers there are a convention of this package. Amazon SQS attribute names cannot contain `:`, so AMQP binary mode cannot arrive through Amazon SQS.
+  - Strict structured mode needs the `NServiceBus.ContentType` header. Azure Service Bus and RabbitMQ set it from the native content type. On other transports, the producer has to set a header or attribute with that name, or the endpoint uses permissive mode.
+  - Each transport converts typed native values to strings in its own way. RabbitMQ converts an AMQP timestamp to the NServiceBus wire format, which the handlers cannot parse as `time`. Azure Service Bus uses the .NET `ToString()` of the value, which depends on the current culture and drops the offset of a UTC `DateTime`.
+  - Permissive structured mode recognizes a CloudEvent from the body alone.
 - Users can remove, add, and reorder content modes per endpoint, for example to disable binary mode or to try a permissive JSON parser first.
 - The package owns the parsing code and its conformance with the specification. In return, it adds no dependency for users and no SDK object allocations on the receive path.
 

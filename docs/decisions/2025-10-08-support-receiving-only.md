@@ -6,7 +6,7 @@ The expected users run systems where NServiceBus endpoints exchange NServiceBus 
 
 Sending a CloudEvent involves more choices than receiving one:
 
-- A CloudEvent has an [event format](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#event-format), such as [JSON](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md), and a [protocol binding](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#protocol-binding) with a content mode, such as [structured or binary](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#3-http-message-mapping). The usable bindings depend on the transport.
+- A CloudEvent has an [event format](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#event-format), such as [JSON](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md), and a [protocol binding](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#protocol-binding) with a content mode, such as [structured or binary](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#3-http-message-mapping). The usable bindings depend on the transport. Each binding lets the sender choose the content mode, but the binding defines what binary mode looks like: the attribute prefix, how values are encoded, and where `datacontenttype` goes. Some protocols, such as NATS before 2.2 and MQTT 3.1.1, carry only structured mode.
 - The message type has to be encoded as the CloudEvent [`type`](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#type), which needs a mapping from the .NET type hierarchy to a string.
 - The payload is serialized before it is wrapped. Different destinations may need different payload serializers, and Core supports one outgoing serializer per endpoint.
 - The format may differ per destination, message type, and message purpose, and users need to override it for a single operation.
@@ -20,7 +20,7 @@ The package receives CloudEvents and does not send them. It has no API for outgo
 
 Sending is deferred until there is demand for it. When sending is designed, it has to meet these requirements:
 
-- Every format and binding that the package receives can also be sent.
+- Every format and binding that the package receives can also be sent, on every transport that can carry the binding. Structured mode with the JSON format can be sent on every transport.
 - Users configure the outgoing format at three levels: an endpoint default, the routing configuration by destination or message type, and the options of a single send, publish, or reply. Each level overrides the previous one.
 - For messages sent to a queue, the destination determines the format. For events published to a topic, the publisher determines the format.
 - Configuration covers the envelope, the content mode, the payload serializer, and the type encoding.
@@ -35,6 +35,8 @@ Sending is deferred until there is demand for it. When sending is designed, it h
 - `Reply` and `ReplyToOriginator` for a message that arrived as a CloudEvent are not a supported scenario until sending is designed.
 - The receive design could constrain sending. To reduce that risk, unwrapping runs in Core rather than in each transport, so a wrapping step can be added in Core next to it ([Unwrap envelopes in Core before the incoming pipeline](https://github.com/Particular/NServiceBus/blob/master/docs/decisions/2025-10-01-unwrap-envelopes-in-core-before-the-incoming-pipeline.md)).
 - `ReplyToOriginator` in the incoming format needs saga state that stores the format. Not every saga persister can store additional metadata, so this requirement depends on saga persistence changes.
+- Binary mode can be sent only where the transport writes each header as separate native metadata. The Amazon SQS transport writes all headers into one message attribute or into the body, so a consumer outside NServiceBus cannot read a binary CloudEvent sent through it. Binary mode on Amazon SQS needs a transport change, and the HTTP binary mode that the package receives there from native message attributes cannot be sent back. This is accepted until sending is designed.
+- Core does not tell a wrapper which binding a transport uses: `TransportDefinition` reports delayed delivery, publish/subscribe, time to be received, and transaction modes, and nothing about header mapping. A sending design has to get the binding from the transport or from configuration.
 
 ## Alternative approaches
 
