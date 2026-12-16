@@ -21,5 +21,5 @@ Support for `source` plus `id` waits for user demand, collected on [#189](https:
 ## Alternative approaches
 
 - Derive the message ID from `source` and `id` by default. This follows the specification, but every current user would reprocess events that are delivered again across the upgrade.
-- Make the message ID strategy configurable. It needs public API, and affected users would have to know that they are affected. This is the likely response if #189 shows demand.
+- Make the message ID strategy configurable. It needs public API, and affected users would have to know that they are affected. This is the likely response if [#189](https://github.com/Particular/NServiceBus.Envelope.CloudEvents/issues/189) shows demand.
 - Let Core use a separate deduplication key or a scoped identity. This fixes the problem beyond the Outbox, but needs changes in Core, the Outbox persisters, and ServiceControl.
