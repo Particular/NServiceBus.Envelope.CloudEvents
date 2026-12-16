@@ -14,7 +14,7 @@ Support for `source` plus `id` waits for user demand, collected on [#189](https:
 
 ## Consequences
 
-- Users whose producers reuse an `id` across sources cannot use the package as is. Mitigation: #189 shows an envelope handler that derives the message ID from `source` and `id`. Accepted until demand is clear.
+- Users whose producers reuse an `id` across sources cannot use the package as is. Mitigation: [#189](https://github.com/Particular/NServiceBus.Envelope.CloudEvents/issues/189) shows an envelope handler that derives the message ID from `source` and `id`. Accepted until demand is clear.
 - Users who miss the documented requirement can lose events silently when the Outbox is enabled. Accepted; the documentation states it as a warning.
 - Existing users see no change in message IDs and no duplicates from an upgrade.
 
