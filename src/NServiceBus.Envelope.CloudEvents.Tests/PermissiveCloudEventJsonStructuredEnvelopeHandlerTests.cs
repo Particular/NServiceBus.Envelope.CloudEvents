@@ -25,6 +25,8 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
 
     class MyEvent;
 
+    class RegularMessage;
+
     [SetUp]
     public void SetUp()
     {
@@ -222,6 +224,41 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
             Assert.That(attemptCounterSnapshot[0].Tags["nservicebus.envelope.cloud_events.received.envelope_type"],
                 Is.EqualTo(CloudEventsMetrics.CloudEventTypes.JSON_STRUCTURED_PERMISSIVE));
         });
+    }
+
+    [Test]
+    public void Should_return_null_when_enclosed_message_types_header_is_present()
+    {
+        NativeHeaders[Headers.EnclosedMessageTypes] = typeof(MyEvent).AssemblyQualifiedName!;
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body)? actual = RunEnvelopHandlerTest();
+
+        Assert.That(actual, Is.Null);
+    }
+
+    [Test]
+    public void Should_not_record_unwrapping_attempt_when_enclosed_message_types_header_is_present()
+    {
+        NativeHeaders[Headers.EnclosedMessageTypes] = typeof(MyEvent).AssemblyQualifiedName!;
+        RunEnvelopHandlerTest();
+
+        var attemptCounterSnapshot = AttemptCounter.GetMeasurementSnapshot();
+
+        Assert.That(attemptCounterSnapshot, Is.Empty);
+    }
+
+    [Test]
+    public void Should_return_null_for_a_native_nservicebus_message_with_a_type_property()
+    {
+        NativeHeaders[Headers.EnclosedMessageTypes] = typeof(RegularMessage).AssemblyQualifiedName!;
+        Payload = new Dictionary<string, object?>
+        {
+            ["Type"] = "SomeType"
+        };
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body)? actual = RunEnvelopHandlerTest();
+
+        Assert.That(actual, Is.Null);
     }
 
     [Test]
