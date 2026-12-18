@@ -18,7 +18,7 @@ The handlers parse the JSON format with `Utf8JsonReader` and read binary mode at
 
 ## Consequences
 
-- Every transport supports the three content modes without changes. Recognition depends on how each transport maps native message properties, such as Azure Service Bus application properties or Amazon SQS message attributes, to headers: binary mode needs the CloudEvents attribute headers, and strict structured mode needs `Content-Type`. Permissive structured mode recognizes a CloudEvent from the body alone.
+- Every transport supports the three content modes without changes. Recognition depends on how each transport maps native message properties, such as Azure Service Bus application properties or Amazon SQS message attributes, to headers: binary mode needs the CloudEvents attribute headers, and strict structured mode needs `Content-Type`. Permissive structured mode recognizes a CloudEvent from the body alone, subject to the guard recorded in [Skip regular NServiceBus messages in permissive mode](2026-12-18-skip-regular-nservicebus-messages-in-permissive-mode.md).
 - Users can remove, add, and reorder content modes per endpoint, for example to disable binary mode or to try a permissive JSON parser first.
 - The package owns the parsing code and its conformance with the specification. In return, it adds no dependency for users and no SDK object allocations on the receive path.
 
