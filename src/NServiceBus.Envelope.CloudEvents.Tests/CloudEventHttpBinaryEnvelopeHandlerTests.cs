@@ -78,6 +78,17 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_replace_enclosed_message_types_set_by_the_transport()
+    {
+        NativeHeaders[Headers.EnclosedMessageTypes] = "TypeFromNativeProperty";
+
+        // RunEnvelopHandlerTest uppercases the header names, and transports set this header in its original casing.
+        var headers = EnvelopeHandler.UnwrapEnvelope(NativeMessageId, NativeHeaders!, Body.Span, new ContextBag(), new ArrayBufferWriter<byte>());
+
+        Assert.That(headers![Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+    }
+
+    [Test]
     public void Should_ignore_missing_time()
     {
         NativeHeaders.Remove("time");

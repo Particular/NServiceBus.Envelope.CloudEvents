@@ -90,6 +90,16 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_replace_enclosed_message_types_set_by_the_transport()
+    {
+        NativeHeaders[Headers.EnclosedMessageTypes] = "TypeFromNativeProperty";
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+    }
+
+    [Test]
     public void Should_unmarshal_regular_json_without_datacontenttype()
     {
         var cloudEventBody = new Dictionary<string, string>

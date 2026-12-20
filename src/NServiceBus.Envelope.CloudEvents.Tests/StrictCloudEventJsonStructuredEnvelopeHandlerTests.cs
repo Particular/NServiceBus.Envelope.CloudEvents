@@ -122,6 +122,16 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_replace_enclosed_message_types_set_by_the_transport()
+    {
+        NativeHeaders[Headers.EnclosedMessageTypes] = "TypeFromNativeProperty";
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+    }
+
+    [Test]
     public void Should_pass_through_unmapped_type()
     {
         Payload["type"] = "com.example.unmapped";
