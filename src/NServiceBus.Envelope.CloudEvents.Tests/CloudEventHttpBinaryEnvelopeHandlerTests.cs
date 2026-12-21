@@ -36,7 +36,8 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
             ["ce-source"] = "/mycontext",
             ["ce-id"] = NativeMessageId,
             ["ce-time"] = "2023-10-10T10:00:00Z",
-            ["ce-specversion"] = "1.0"
+            ["ce-specversion"] = "1.0",
+            [Headers.EnclosedMessageTypes] = "TypeSetByTheTransport"
         };
         cloudEventsConfiguration = new CloudEventsConfiguration
         {
@@ -75,17 +76,6 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
             AssertTypicalFields(actual);
             Assert.That(actual.Body.Span.SequenceEqual(Body.Span));
         });
-    }
-
-    [Test]
-    public void Should_replace_enclosed_message_types_set_by_the_transport()
-    {
-        NativeHeaders[Headers.EnclosedMessageTypes] = "TypeFromNativeProperty";
-
-        // RunEnvelopHandlerTest uppercases the header names, and transports set this header in its original casing.
-        var headers = EnvelopeHandler.UnwrapEnvelope(NativeMessageId, NativeHeaders!, Body.Span, new ContextBag(), new ArrayBufferWriter<byte>());
-
-        Assert.That(headers![Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
     }
 
     [Test]
@@ -205,8 +195,8 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
     (Dictionary<string, string> headers, ReadOnlyMemory<byte> body)? RunEnvelopHandlerTest()
     {
         var bodyWriter = new ArrayBufferWriter<byte>();
-        var upperCaseHeaders = NativeHeaders.ToDictionary(k => k.Key.ToUpper(), k => k.Value);
-        var headers = EnvelopeHandler.UnwrapEnvelope(NativeMessageId, upperCaseHeaders!, Body.Span, new ContextBag(), bodyWriter);
+        var transportHeaders = NativeHeaders.ToDictionary(k => k.Key.StartsWith("ce-", StringComparison.OrdinalIgnoreCase) ? k.Key.ToUpper() : k.Key, k => k.Value);
+        var headers = EnvelopeHandler.UnwrapEnvelope(NativeMessageId, transportHeaders!, Body.Span, new ContextBag(), bodyWriter);
         return headers == null ? null : (headers, bodyWriter.WrittenMemory);
     }
 

@@ -43,7 +43,8 @@ class CloudEventAmqpBinaryEnvelopeHandlerTests
             ["cloudEvents:source"] = "/mycontext",
             ["cloudEvents:id"] = NativeMessageId,
             ["cloudEvents:time"] = "2023-10-10T10:00:00Z",
-            ["cloudEvents:specversion"] = "1.0"
+            ["cloudEvents:specversion"] = "1.0",
+            [Headers.EnclosedMessageTypes] = "TypeSetByTheTransport"
         };
         Body = new ReadOnlyMemory<byte>(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new Dictionary<string, object>
         {
@@ -75,17 +76,6 @@ class CloudEventAmqpBinaryEnvelopeHandlerTests
             AssertTypicalFields(actual);
             Assert.That(actual.Body.Span.SequenceEqual(Body.Span));
         });
-    }
-
-    [Test]
-    public void Should_replace_enclosed_message_types_set_by_the_transport()
-    {
-        NativeHeaders[Headers.EnclosedMessageTypes] = "TypeFromNativeProperty";
-
-        // RunEnvelopHandlerTest uppercases the header names, and transports set this header in its original casing.
-        var headers = EnvelopeHandler.UnwrapEnvelope(NativeMessageId, NativeHeaders!, Body.Span, new ContextBag(), new ArrayBufferWriter<byte>());
-
-        Assert.That(headers![Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
     }
 
     [Test]
@@ -205,8 +195,8 @@ class CloudEventAmqpBinaryEnvelopeHandlerTests
     (Dictionary<string, string> headers, ReadOnlyMemory<byte> body)? RunEnvelopHandlerTest()
     {
         var bodyWriter = new ArrayBufferWriter<byte>();
-        var upperCaseHeaders = NativeHeaders.ToDictionary(k => k.Key.ToUpper(), k => k.Value);
-        var headers = EnvelopeHandler.UnwrapEnvelope(NativeMessageId, upperCaseHeaders!, Body.Span, new ContextBag(), bodyWriter);
+        var transportHeaders = NativeHeaders.ToDictionary(k => k.Key.StartsWith("cloudEvents:", StringComparison.OrdinalIgnoreCase) ? k.Key.ToUpper() : k.Key, k => k.Value);
+        var headers = EnvelopeHandler.UnwrapEnvelope(NativeMessageId, transportHeaders!, Body.Span, new ContextBag(), bodyWriter);
         return headers == null ? null : (headers, bodyWriter.WrittenMemory);
     }
 

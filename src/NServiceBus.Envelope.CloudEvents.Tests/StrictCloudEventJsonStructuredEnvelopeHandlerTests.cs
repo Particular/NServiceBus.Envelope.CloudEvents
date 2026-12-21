@@ -54,7 +54,8 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
 
         NativeHeaders = new Dictionary<string, string>
         {
-            [Headers.ContentType] = "application/cloudevents+json; charset=utf8"
+            [Headers.ContentType] = "application/cloudevents+json; charset=utf8",
+            [Headers.EnclosedMessageTypes] = "TypeSetByTheTransport"
         };
         Body = new ReadOnlyMemory<byte>();
         TestEndpointName = "testEndpointName";
@@ -119,16 +120,6 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
         (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
 
         Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo($"{typeof(MyEvent).AssemblyQualifiedName};{typeof(MyOtherEvent).AssemblyQualifiedName}"));
-    }
-
-    [Test]
-    public void Should_replace_enclosed_message_types_set_by_the_transport()
-    {
-        NativeHeaders[Headers.EnclosedMessageTypes] = "TypeFromNativeProperty";
-
-        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
-
-        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
     }
 
     [Test]
