@@ -7,9 +7,9 @@ using Features;
 /// </summary>
 public class CloudEventAmqpBinaryEnvelopeUnwrapper : EnvelopeUnwrapper
 {
-    internal override void RegisterUnwrapper(FeatureConfigurationContext context, Action<object> unwrapperDiagnosticWriter)
+    internal override void RegisterUnwrapper(FeatureConfigurationContext context, Action<EnvelopeHandlerDiagnostics> unwrapperDiagnosticWriter)
     {
         RegisterUnwrapper<CloudEventAmqpBinaryEnvelopeHandler>(context);
-        unwrapperDiagnosticWriter(new { EnvelopeHandler = typeof(CloudEventAmqpBinaryEnvelopeHandler) });
+        unwrapperDiagnosticWriter(new EnvelopeHandlerDiagnostics { EnvelopeHandler = typeof(CloudEventAmqpBinaryEnvelopeHandler).FullName });
     }
 }

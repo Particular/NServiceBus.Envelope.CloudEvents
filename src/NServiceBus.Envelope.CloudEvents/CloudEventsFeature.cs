@@ -22,17 +22,20 @@ class CloudEventsFeature : Feature
             return new CloudEventsMetrics(sp.GetRequiredService<IMeterFactory>(), endpointName);
         });
 
-        List<object> unwrappersDiagnostics = [];
+        List<EnvelopeHandlerDiagnostics> unwrappersDiagnostics = [];
         foreach (var unwrapper in cloudEventsConfiguration.EnvelopeUnwrappers)
         {
-            unwrapper.RegisterUnwrapper(context, obj => unwrappersDiagnostics.Add(obj));
+            unwrapper.RegisterUnwrapper(context, unwrappersDiagnostics.Add);
         }
 
         context.Settings.AddStartupDiagnosticsSection("NServiceBus.Envelope.CloudEvents",
-            new
+            new CloudEventsDiagnostics
             {
                 RegisteredEnvelopeHandlers = unwrappersDiagnostics,
-                cloudEventsConfiguration.TypeMappings
-            });
+                TypeMappings = cloudEventsConfiguration.TypeMappings.ToDictionary(
+                    kvp => kvp.Key,
+                    kvp => kvp.Value.Select(type => type.FullName).ToArray())
+            },
+            CloudEventsDiagnosticsJsonContext.Default.CloudEventsDiagnostics);
     }
 }

@@ -7,12 +7,12 @@ using Features;
 /// </summary>
 public class CloudEventJsonStructuredEnvelopeUnwrapper : EnvelopeUnwrapper
 {
-    internal override void RegisterUnwrapper(FeatureConfigurationContext context, Action<object> unwrapperDiagnosticWriter)
+    internal override void RegisterUnwrapper(FeatureConfigurationContext context, Action<EnvelopeHandlerDiagnostics> unwrapperDiagnosticWriter)
     {
         RegisterUnwrapper<CloudEventJsonStructuredEnvelopeHandler>(context);
-        unwrapperDiagnosticWriter(new
+        unwrapperDiagnosticWriter(new EnvelopeHandlerDiagnostics
         {
-            EnvelopeHandler = typeof(CloudEventJsonStructuredEnvelopeHandler),
+            EnvelopeHandler = typeof(CloudEventJsonStructuredEnvelopeHandler).FullName,
             EnvelopeHandlingMode = EnvelopeHandlingMode.ToString()
         });
     }
