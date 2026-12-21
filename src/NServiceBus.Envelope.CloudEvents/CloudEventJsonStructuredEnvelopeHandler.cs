@@ -61,7 +61,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
     {
         CloudEventProperties? receivedCloudEvent = config.IsStrictJsonStructuredHandling
             ? StrictHandler.DeserializeOrThrow(nativeMessageId, incomingHeaders, incomingBody, metrics)
-            : PermissiveHandler.DeserializeOrThrow(nativeMessageId, incomingBody, metrics);
+            : PermissiveHandler.DeserializeOrThrow(nativeMessageId, incomingHeaders, incomingBody, metrics);
 
         if (receivedCloudEvent == null)
         {
@@ -460,8 +460,19 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
     static class PermissiveHandler
     {
         internal static CloudEventProperties? DeserializeOrThrow(string nativeMessageId,
+            IDictionary<string, string> incomingHeaders,
             ReadOnlySpan<byte> body, CloudEventsMetrics metrics)
         {
+            if (incomingHeaders.ContainsKey(Headers.MessageIntent))
+            {
+                if (Log.IsDebugEnabled)
+                {
+                    Log.DebugFormat("Message {0} has the {1} header and won't be unwrapped as a CloudEvent", nativeMessageId, Headers.MessageIntent);
+                }
+
+                return null;
+            }
+
             metrics.EnvelopeUnwrapped(CloudEventsMetrics.CloudEventTypes.JSON_STRUCTURED_PERMISSIVE);
 
             CloudEventProperties? receivedCloudEvent;
