@@ -12,23 +12,19 @@ The endpoint that enables permissive mode receives both kinds of traffic on the 
 
 ## Decision
 
-In permissive mode, the JSON structured handler returns `null` when the incoming transport headers contain `NServiceBus.EnclosedMessageTypes`, before it parses the body. [`SerializeMessageConnector` writes that header when Core serializes any outgoing message](https://github.com/Particular/NServiceBus/blob/master/docs/enclosed-message-types.md#what-core-writes), so its presence marks the message as regular NServiceBus traffic. Returning `null` lets Core try the next handler and, when none claims the message, process it as it arrived.
+In permissive mode, the JSON structured handler returns `null` when the incoming transport headers contain `NServiceBus.Version`, before it parses the body. Core writes `NServiceBus.Version` when it sends a message and no transport maps it from a native message property, so its presence marks the message as regular NServiceBus traffic. Returning `null` lets Core try the next handler and, when none claims the message, process it as it arrived.
 
 The check applies only to permissive mode. Strict mode keeps its `Content-Type` gate, which names the format explicitly.
-
-The default order of `EnvelopeUnwrappers` puts the JSON structured handler last, after HTTP binary and AMQP binary, so the handlers that recognize a CloudEvent from headers get the first chance at every message.
 
 ## Consequences
 
 - Regular NServiceBus messages reach their handlers with permissive mode enabled, the same as with it disabled.
-- A CloudEvents producer that copies an `NServiceBus.EnclosedMessageTypes` header onto its events is no longer unwrapped. Accepted: no CloudEvents binding puts NServiceBus headers on an event, and a producer that does is already sending NServiceBus messages.
+- A CloudEvents producer that copies an `NServiceBus.Version` header onto its events is no longer unwrapped. Accepted: no CloudEvents binding puts NServiceBus headers on an event, and a producer that does is already sending NServiceBus messages.
 - The `nservicebus.envelope.cloud_events.received.unwrapping_attempt` counter no longer counts regular NServiceBus messages in permissive mode, because the handler rejects them before parsing. A dashboard that reads the counter as messages received sees a drop. Accepted; the counter counts CloudEvent unwrap attempts.
-- Reordering changes which handler claims a message that matches more than one mode. An HTTP binary CloudEvent whose body happened to be a JSON object with a `type` property was claimed by the JSON structured handler in permissive mode; the HTTP binary handler now claims it, which is what the producer intended.
-- Users who want the previous order re-insert the JSON structured handler first. The reordering is a default, not a constraint.
 
 ## Alternative approaches
 
+- Check `NServiceBus.EnclosedMessageTypes` instead. Rejected because transports map that header from native message properties: RabbitMQ maps it from the AMQP `type` property and Amazon SQS from `MessageTypeFullName`. A native CloudEvents producer that sets `type` on RabbitMQ therefore carries the header and would be wrongly skipped. `NServiceBus.Version` is written only by Core when it sends a message and is not mapped from any native property.
+- Put the binary handlers before the JSON structured handler so header-based recognition runs first. Rejected because a structured CloudEvent may also carry `ce-` headers ([HTTP binding §3.2.3](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#323-metadata-headers)), and with binary first the binary handler claims it and the whole envelope becomes the body. This changes strict mode, the default.
 - Require `data` or `data_base64` in permissive mode, as strict mode does. This removes the empty-body case, but a CloudEvent without data then goes to the error queue instead of being handled, and a regular message that has a top-level `Data` property is still unwrapped and fails deserialization into the error queue.
-- Skip permissive parsing when `NServiceBus.Version` is present. The same class of signal, but `NServiceBus.EnclosedMessageTypes` is the header whose value the envelope handler overwrites and the header the envelope handler contract tells handlers to set, so checking it addresses the collision directly.
 - Require `id` and `source` in permissive mode. This makes false matches rarer, but producers that omit either stop being unwrapped, which breaks users the mode was built for.
-- Rely on the header check alone and leave the order unchanged. The header check covers messages that NServiceBus sent; the order covers a binary-mode CloudEvent whose body looks structured. Both are cheap and they cover different messages.

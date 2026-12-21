@@ -348,9 +348,9 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
-    public void Should_unwrap_when_the_enclosed_message_types_header_is_present()
+    public void Should_unwrap_when_the_nservicebus_version_header_is_present()
     {
-        NativeHeaders[Headers.EnclosedMessageTypes] = typeof(MyOtherEvent).AssemblyQualifiedName!;
+        NativeHeaders[Headers.NServiceBusVersion] = "10.0.0";
 
         (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
 
