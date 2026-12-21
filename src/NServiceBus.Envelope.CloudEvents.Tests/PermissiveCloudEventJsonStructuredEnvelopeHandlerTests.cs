@@ -225,6 +225,41 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_return_null_when_message_intent_header_is_present()
+    {
+        NativeHeaders[Headers.MessageIntent] = MessageIntent.Send.ToString();
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body)? actual = RunEnvelopHandlerTest();
+
+        Assert.That(actual, Is.Null);
+    }
+
+    [Test]
+    public void Should_not_record_unwrapping_attempt_when_message_intent_header_is_present()
+    {
+        NativeHeaders[Headers.MessageIntent] = MessageIntent.Send.ToString();
+        RunEnvelopHandlerTest();
+
+        var attemptCounterSnapshot = AttemptCounter.GetMeasurementSnapshot();
+
+        Assert.That(attemptCounterSnapshot, Is.Empty);
+    }
+
+    [Test]
+    public void Should_return_null_for_a_native_nservicebus_message_with_a_type_property()
+    {
+        NativeHeaders[Headers.MessageIntent] = MessageIntent.Publish.ToString();
+        Payload = new Dictionary<string, object?>
+        {
+            ["Type"] = "SomeType"
+        };
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body)? actual = RunEnvelopHandlerTest();
+
+        Assert.That(actual, Is.Null);
+    }
+
+    [Test]
     public void Should_return_null_for_invalid_body()
     {
         var bodyWriter = new ArrayBufferWriter<byte>();

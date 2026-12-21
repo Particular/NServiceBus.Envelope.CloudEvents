@@ -348,6 +348,16 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_unwrap_when_the_message_intent_header_is_present()
+    {
+        NativeHeaders[Headers.MessageIntent] = MessageIntent.Send.ToString();
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+    }
+
+    [Test]
     public void Should_throw_for_invalid_body()
     {
         Assert.Throws(Is.InstanceOf<JsonException>(), () =>
