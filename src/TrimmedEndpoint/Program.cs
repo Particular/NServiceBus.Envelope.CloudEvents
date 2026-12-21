@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using NServiceBus.Features;
@@ -44,6 +46,11 @@ configuration.AddHandler<MyHandler>();
 configuration.RegisterMessageMutator(new ReplacesIncomingMessageInstance());
 configuration.RegisterMessageMutator(new ReplacesOutgoingMessage());
 configuration.AddSaga<OrderSaga>();
+// Registered-only mode requires handling the concrete mapped type, which registers it; an interface handler does not.
+var cloudEvents = configuration.EnableCloudEvents();
+cloudEvents.TypeMappings.Add(CloudEventEnvelopeBehavior.CloudEventType, [typeof(CloudEventReceived)]);
+configuration.Pipeline.Register("CloudEventEnvelopeBehavior", new CloudEventEnvelopeBehavior(), "Wraps outgoing scenario messages in a CloudEvents envelope");
+configuration.AddHandler<CloudEventReceivedHandler>();
 
 var endpoint = await Endpoint.Start(configuration);
 IMessageSession session = endpoint;
@@ -66,6 +73,16 @@ await session.Send<OutgoingCommand>("NonExistentQueue", new OutgoingCommand { So
 // Unobtrusive message type: AddMessageType was called before the convention was configured, proving that
 // generated registration is evaluated against the finalized conventions in trimmed and AOT deployments.
 await session.Send<UnobtrusiveCommand>("NonExistentQueue", new UnobtrusiveCommand { SomeValue = "unobtrusive" });
+
+// CloudEvents unwrapping for each content mode.
+foreach (var mode in CloudEventEnvelopeBehavior.Modes)
+{
+    var cloudEventOptions = new SendOptions();
+    cloudEventOptions.RouteToThisEndpoint();
+    cloudEventOptions.SetHeader(CloudEventEnvelopeBehavior.ModeHeader, mode);
+    await session.Send<CloudEventReceived>(new CloudEventReceived { Mode = mode }, cloudEventOptions);
+}
+await WaitFor(() => CloudEventReceivedHandler.UnwrappedModes.Count == CloudEventEnvelopeBehavior.Modes.Length);
 
 // The endpoint runs with assembly scanning disabled in a trimmed/AOT application, so strict registered-only
 // message metadata mode must be active: sending an unregistered message type has to fail with an actionable
@@ -131,6 +148,25 @@ if (!ReplacesIncomingMessageInstance.Replaced || !MyHandler.ReceivedReplacedInst
     return 6;
 }
 
+var cloudEventsVerified = true;
+foreach (var mode in CloudEventEnvelopeBehavior.Modes)
+{
+    if (CloudEventReceivedHandler.UnwrappedModes.TryGetValue(mode, out var unwrapped) && unwrapped)
+    {
+        Console.WriteLine($"CLOUDEVENTS-{mode}-SUCCESS");
+    }
+    else
+    {
+        Console.Error.WriteLine($"CloudEvent in {mode} mode was not unwrapped to the mapped type.");
+        cloudEventsVerified = false;
+    }
+}
+
+if (!cloudEventsVerified)
+{
+    return 7;
+}
+
 Console.WriteLine("TRIM-VALIDATION-SUCCESS");
 return 0;
 
@@ -166,6 +202,91 @@ public class MyHandler : IHandleMessages<MyCommand>
         Invoked = true;
         ReceivedReplacedInstance = message.SomeValue == "replaced";
         return Task.CompletedTask;
+    }
+}
+
+[Handler]
+public class CloudEventReceivedHandler : IHandleMessages<CloudEventReceived>
+{
+    public static readonly ConcurrentDictionary<string, bool> UnwrappedModes = new();
+
+    public Task Handle(CloudEventReceived message, IMessageHandlerContext context)
+    {
+        UnwrappedModes[message.Mode] = context.MessageHeaders.TryGetValue(Headers.EnclosedMessageTypes, out var enclosedMessageTypes) &&
+            enclosedMessageTypes == typeof(CloudEventReceived).AssemblyQualifiedName &&
+            context.MessageHeaders.TryGetValue(Headers.ReplyToAddress, out var source) &&
+            source == CloudEventEnvelopeBehavior.Source;
+        return Task.CompletedTask;
+    }
+}
+
+// Rewrites outgoing scenario messages into the shape a CloudEvents producer sends for each content mode.
+public sealed class CloudEventEnvelopeBehavior : Behavior<IDispatchContext>
+{
+    public const string ModeHeader = "TrimmedEndpoint.CloudEventMode";
+    public const string CloudEventType = "com.example.trimmed.received";
+    public const string Source = "/trimmed-endpoint";
+    public static readonly string[] Modes = ["JSON-STRUCTURED", "HTTP-BINARY", "AMQP-BINARY"];
+
+    public override Task Invoke(IDispatchContext context, Func<Task> next)
+    {
+        foreach (var operation in context.Operations)
+        {
+            var message = operation.Message;
+            if (!message.Headers.Remove(ModeHeader, out var mode))
+            {
+                continue;
+            }
+
+            message.Headers.Clear();
+            switch (mode)
+            {
+                case "JSON-STRUCTURED":
+                    message.Headers[Headers.ContentType] = "application/cloudevents+json; charset=utf-8";
+                    message.UpdateBody(WrapInStructuredEnvelope(message.MessageId, message.Body));
+                    break;
+                case "HTTP-BINARY":
+                    AddBinaryAttributes(message.Headers, "ce-", message.MessageId);
+                    break;
+                case "AMQP-BINARY":
+                    AddBinaryAttributes(message.Headers, "cloudEvents:", message.MessageId);
+                    break;
+                default:
+                    throw new InvalidOperationException($"Unknown CloudEvents mode '{mode}'.");
+            }
+        }
+
+        return next();
+    }
+
+    static void AddBinaryAttributes(Dictionary<string, string> headers, string prefix, string id)
+    {
+        headers[Headers.ContentType] = "application/json; charset=utf-8";
+        headers[prefix + "specversion"] = "1.0";
+        headers[prefix + "type"] = CloudEventType;
+        headers[prefix + "source"] = Source;
+        headers[prefix + "id"] = id;
+        headers[prefix + "time"] = DateTimeOffset.UtcNow.ToString("O");
+    }
+
+    static ReadOnlyMemory<byte> WrapInStructuredEnvelope(string id, ReadOnlyMemory<byte> data)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("specversion", "1.0");
+            writer.WriteString("type", CloudEventType);
+            writer.WriteString("source", Source);
+            writer.WriteString("id", id);
+            writer.WriteString("time", DateTimeOffset.UtcNow);
+            writer.WriteString("datacontenttype", "application/json");
+            writer.WritePropertyName("data");
+            writer.WriteRawValue(data.Span);
+            writer.WriteEndObject();
+        }
+
+        return buffer.WrittenMemory;
     }
 }
 
@@ -269,6 +390,11 @@ public class UnregisteredMessage : ICommand
     public string SomeValue { get; set; } = string.Empty;
 }
 
+public class CloudEventReceived : ICommand
+{
+    public string Mode { get; set; } = string.Empty;
+}
+
 public class UnobtrusiveCommand
 {
     public string SomeValue { get; set; } = string.Empty;
@@ -323,6 +449,7 @@ public sealed class TrimmedScenarioDiagnostics
 [JsonSerializable(typeof(StartOrderCommand))]
 [JsonSerializable(typeof(HandleOrderCommand))]
 [JsonSerializable(typeof(OrderTimeout))]
+[JsonSerializable(typeof(CloudEventReceived))]
 public partial class TrimmedEndpointJsonContext : JsonSerializerContext
 {
 }
