@@ -52,7 +52,8 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
 
         NativeHeaders = new Dictionary<string, string>
         {
-            [Headers.ContentType] = "application/cloudevents+json; charset=utf8"
+            [Headers.ContentType] = "application/cloudevents+json; charset=utf8",
+            [Headers.EnclosedMessageTypes] = "TypeSetByTheTransport"
         };
         Body = new ReadOnlyMemory<byte>();
         TestEndpointName = "testEndpointName";
