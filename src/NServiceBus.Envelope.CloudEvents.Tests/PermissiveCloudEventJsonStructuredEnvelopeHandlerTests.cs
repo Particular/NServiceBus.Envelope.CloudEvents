@@ -25,8 +25,6 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
 
     class MyEvent;
 
-    class RegularMessage;
-
     [SetUp]
     public void SetUp()
     {

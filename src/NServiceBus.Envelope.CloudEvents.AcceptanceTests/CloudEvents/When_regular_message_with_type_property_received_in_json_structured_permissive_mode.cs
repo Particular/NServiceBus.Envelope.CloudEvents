@@ -34,7 +34,6 @@ public class When_regular_message_with_type_property_received_in_json_structured
     {
         public bool Handled { get; set; }
         public string Type { get; set; }
-        public string Name { get; set; }
         public string MessageId { get; set; }
         public string EnclosedMessageTypes { get; set; }
     }
