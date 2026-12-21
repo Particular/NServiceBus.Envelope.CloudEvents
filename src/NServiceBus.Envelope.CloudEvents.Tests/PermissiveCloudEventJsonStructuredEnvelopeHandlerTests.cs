@@ -227,9 +227,9 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
-    public void Should_return_null_when_nservicebus_version_header_is_present()
+    public void Should_return_null_when_message_intent_header_is_present()
     {
-        NativeHeaders[Headers.NServiceBusVersion] = "10.0.0";
+        NativeHeaders[Headers.MessageIntent] = MessageIntent.Send.ToString();
 
         (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body)? actual = RunEnvelopHandlerTest();
 
@@ -237,9 +237,9 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
-    public void Should_not_record_unwrapping_attempt_when_nservicebus_version_header_is_present()
+    public void Should_not_record_unwrapping_attempt_when_message_intent_header_is_present()
     {
-        NativeHeaders[Headers.NServiceBusVersion] = "10.0.0";
+        NativeHeaders[Headers.MessageIntent] = MessageIntent.Send.ToString();
         RunEnvelopHandlerTest();
 
         var attemptCounterSnapshot = AttemptCounter.GetMeasurementSnapshot();
@@ -250,7 +250,7 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     [Test]
     public void Should_return_null_for_a_native_nservicebus_message_with_a_type_property()
     {
-        NativeHeaders[Headers.NServiceBusVersion] = "10.0.0";
+        NativeHeaders[Headers.MessageIntent] = MessageIntent.Publish.ToString();
         Payload = new Dictionary<string, object?>
         {
             ["Type"] = "SomeType"

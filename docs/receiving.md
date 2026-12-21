@@ -13,7 +13,7 @@ The default order is JSON structured, HTTP binary, AMQP binary ([`EnvelopeUnwrap
 | Handler | Recognizes a message when | Invalid CloudEvent |
 |---|---|---|
 | [JSON structured][ce-json], strict (default) | `Content-Type` equals or contains `application/cloudevents+json` | Throws when the body is not a JSON object, or when `id`, `source`, `type`, or both `data` and `data_base64` are missing |
-| JSON structured, permissive | The transport headers do not contain `NServiceBus.Version`, and the body parses as a JSON object with a `type` property | Returns `null`, so the next handler is tried |
+| JSON structured, permissive | The transport headers do not contain `NServiceBus.MessageIntent`, and the body parses as a JSON object with a `type` property | Returns `null`, so the next handler is tried |
 | [HTTP binary][ce-http-binary] | Headers `ce-id`, `ce-source`, and `ce-type` are present, case insensitive | Recognition fails and the handler returns `null` |
 | [AMQP binary][ce-amqp-binary] | Headers `cloudEvents:id`, `cloudEvents:source`, and `cloudEvents:type` are present, case insensitive | Recognition fails and the handler returns `null` |
 
@@ -21,7 +21,7 @@ A handler that has recognized a message can still throw, for example when `time`
 
 No handler requires [`specversion`][ce-specversion] to be `1.0`. A missing or different value is logged and counted in a metric.
 
-Permissive mode recognizes a CloudEvent from the body alone, so a regular NServiceBus JSON message with a top-level `type` property matches on the body. The permissive handler checks `NServiceBus.Version` before it parses, and returns `null` when the header is present. Core writes that header on every message it sends and no transport maps it from a native message property, so a message carrying it came from an NServiceBus endpoint rather than a CloudEvents producer. [Skip regular NServiceBus messages in permissive mode](decisions/2026-12-18-skip-regular-nservicebus-messages-in-permissive-mode.md) records the decision and the alternatives. Strict mode does not run the check; its `Content-Type` gate names the format.
+Permissive mode recognizes a CloudEvent from the body alone, so a regular NServiceBus JSON message with a top-level `type` property matches on the body. The permissive handler checks `NServiceBus.MessageIntent` before it parses, and returns `null` when the header is present. Core writes that header on every send, publish, and reply, and no transport maps it from a native message property, so a message carrying it came from an NServiceBus endpoint rather than a CloudEvents producer. The delayed-retry forward does not re-stamp the header, so a delayed-retried CloudEvent is still unwrapped. [Skip regular NServiceBus messages in permissive mode](decisions/2026-12-18-skip-regular-nservicebus-messages-in-permissive-mode.md) records the decision and the alternatives. Strict mode does not run the check; its `Content-Type` gate names the format.
 
 AMQP binary accepts only the `cloudEvents:` prefix, which is the [prefix in CloudEvents 1.0.2][ce-amqp-properties]. The [draft on the specification `main` branch][ce-amqp-properties-main] also allows `cloudEvents_`.
 
@@ -79,7 +79,7 @@ The package records three counters, tagged with the endpoint name and the envelo
 - `nservicebus.envelope.cloud_events.received.invalid_message`
 - `nservicebus.envelope.cloud_events.received.unexpected_version`
 
-The permissive JSON structured handler records an unwrapping attempt only for messages it takes as CloudEvent candidates. A message it rejects on the `NServiceBus.Version` header records nothing.
+The permissive JSON structured handler records an unwrapping attempt only for messages it takes as CloudEvent candidates. A message it rejects on the `NServiceBus.MessageIntent` header records nothing.
 
 Core records its own envelope unwrapping metric for every handler invocation. The [CloudEvents documentation](https://docs.particular.net/nservicebus/cloudevents#metrics-and-logging) lists which signals each handler emits.
 

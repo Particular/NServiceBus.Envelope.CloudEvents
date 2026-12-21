@@ -463,11 +463,11 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
             IDictionary<string, string> incomingHeaders,
             ReadOnlySpan<byte> body, CloudEventsMetrics metrics)
         {
-            if (incomingHeaders.ContainsKey(Headers.NServiceBusVersion))
+            if (incomingHeaders.ContainsKey(Headers.MessageIntent))
             {
                 if (Log.IsDebugEnabled)
                 {
-                    Log.DebugFormat("Message {0} has the {1} header and won't be unwrapped as a CloudEvent", nativeMessageId, Headers.NServiceBusVersion);
+                    Log.DebugFormat("Message {0} has the {1} header and won't be unwrapped as a CloudEvent", nativeMessageId, Headers.MessageIntent);
                 }
 
                 return null;

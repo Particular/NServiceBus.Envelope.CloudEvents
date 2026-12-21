@@ -348,9 +348,9 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
-    public void Should_unwrap_when_the_nservicebus_version_header_is_present()
+    public void Should_unwrap_when_the_message_intent_header_is_present()
     {
-        NativeHeaders[Headers.NServiceBusVersion] = "10.0.0";
+        NativeHeaders[Headers.MessageIntent] = MessageIntent.Send.ToString();
 
         (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
 
