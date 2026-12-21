@@ -12,7 +12,7 @@ The endpoint that enables permissive mode receives both kinds of traffic on the 
 
 ## Decision
 
-In permissive mode, the JSON structured handler returns `null` when the incoming transport headers contain `NServiceBus.MessageIntent`, before it parses the body. Core writes `NServiceBus.MessageIntent` in the send, publish, and reply connectors, so every regular NServiceBus message carries it, and no transport maps it from a native message property. The delayed-retry forward enters the outgoing pipeline at the routing stage, past those connectors, so a delayed-retried CloudEvent does not carry the header and is unwrapped again. Returning `null` lets Core try the next handler and, when none claims the message, process it as it arrived.
+In permissive mode, the JSON structured handler returns `null` when the incoming transport headers contain `NServiceBus.MessageIntent`, before it parses the body. NServiceBus documents this header as the signal for messages that NServiceBus sent ([NServiceBus: recognizing messages that NServiceBus sent](https://github.com/Particular/NServiceBus/blob/master/docs/envelope-handlers.md#recognizing-messages-that-nservicebus-sent)). Returning `null` lets Core try the next handler and, when none claims the message, process it as it arrived.
 
 The check applies only to permissive mode. Strict mode keeps its `Content-Type` gate, which names the format explicitly.
 
