@@ -141,6 +141,22 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    [TestCase(true, "true")]
+    [TestCase(false, "false")]
+    public void Should_copy_a_boolean_extension_attribute(bool value, string expectedHeader)
+    {
+        Payload["someflag"] = value;
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.Multiple(() =>
+        {
+            AssertTypicalFields(actual);
+            Assert.That(actual.Headers["someflag"], Is.EqualTo(expectedHeader));
+        });
+    }
+
+    [Test]
     public void Should_ignore_missing_time()
     {
         Payload.Remove("time");
