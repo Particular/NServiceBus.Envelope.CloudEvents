@@ -24,6 +24,7 @@ namespace NServiceBus.Envelope.CloudEvents
         public CloudEventJsonStructuredEnvelopeUnwrapper() { }
         public System.Collections.Generic.IList<string> ContentTypeHeaders { get; set; }
         public NServiceBus.Envelope.CloudEvents.JsonStructureEnvelopeHandlingMode EnvelopeHandlingMode { get; set; }
+        public System.Func<System.Collections.Generic.IDictionary<string, string>, bool> ShouldUnwrap { get; set; }
     }
     public class CloudEventsConfiguration
     {

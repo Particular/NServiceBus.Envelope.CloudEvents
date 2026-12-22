@@ -33,6 +33,8 @@ public class CloudEventsConfiguration
         IsStrictJsonStructuredHandling = EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()?.EnvelopeHandlingMode == JsonStructureEnvelopeHandlingMode.Strict;
         ContentTypeHeaders = EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()?.ContentTypeHeaders.ToArray()
             ?? CloudEventJsonStructuredEnvelopeUnwrapper.DefaultContentTypeHeaders;
+        ShouldUnwrap = EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()?.ShouldUnwrap
+            ?? CloudEventJsonStructuredEnvelopeUnwrapper.DefaultShouldUnwrap;
     }
 
     /// <summary>
@@ -48,6 +50,8 @@ public class CloudEventsConfiguration
     internal bool IsStrictJsonStructuredHandling { get; }
 
     internal IReadOnlyList<string> ContentTypeHeaders { get; } = CloudEventJsonStructuredEnvelopeUnwrapper.DefaultContentTypeHeaders;
+
+    internal Func<IDictionary<string, string>, bool> ShouldUnwrap { get; } = CloudEventJsonStructuredEnvelopeUnwrapper.DefaultShouldUnwrap;
 
     internal CloudEventsConfiguration Clone() => new(this);
 

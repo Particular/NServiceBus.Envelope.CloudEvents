@@ -301,6 +301,93 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_default_to_skipping_messages_that_carry_the_message_intent_header()
+    {
+        var shouldUnwrap = new CloudEventJsonStructuredEnvelopeUnwrapper().ShouldUnwrap;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(shouldUnwrap(new Dictionary<string, string> { [Headers.MessageIntent] = MessageIntent.Send.ToString() }), Is.False);
+            Assert.That(shouldUnwrap(new Dictionary<string, string> { [Headers.ContentType] = "application/json" }), Is.True);
+            Assert.That(shouldUnwrap(new Dictionary<string, string>()), Is.True);
+        });
+    }
+
+    [Test]
+    public void Should_unwrap_a_message_with_the_message_intent_header_when_the_predicate_accepts_everything()
+    {
+        UseShouldUnwrap(static _ => true);
+        NativeHeaders[Headers.MessageIntent] = MessageIntent.Send.ToString();
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+    }
+
+    [Test]
+    public void Should_replace_the_default_check_when_the_predicate_is_replaced()
+    {
+        UseShouldUnwrap(static headers => !headers.ContainsKey("X-Internal"));
+
+        NativeHeaders[Headers.MessageIntent] = MessageIntent.Send.ToString();
+        Assert.That(RunEnvelopHandlerTest(), Is.Not.Null, "the message intent header no longer blocks the message");
+
+        NativeHeaders.Remove(Headers.MessageIntent);
+        NativeHeaders["X-Internal"] = "true";
+        Assert.That(RunEnvelopHandlerTest(), Is.Null, "the custom header blocks the message");
+    }
+
+    [Test]
+    public void Should_keep_the_default_check_when_the_predicate_wraps_it()
+    {
+        var defaultShouldUnwrap = cloudEventsConfiguration.EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()!
+            .ShouldUnwrap;
+        UseShouldUnwrap(headers => defaultShouldUnwrap(headers) && !headers.ContainsKey("X-Internal"));
+
+        NativeHeaders["X-Internal"] = "true";
+        Assert.That(RunEnvelopHandlerTest(), Is.Null, "the custom header blocks the message");
+
+        NativeHeaders.Remove("X-Internal");
+        NativeHeaders[Headers.MessageIntent] = MessageIntent.Send.ToString();
+        Assert.That(RunEnvelopHandlerTest(), Is.Null, "the message intent header still blocks the message");
+    }
+
+    [Test]
+    public void Should_pass_the_incoming_headers_to_the_predicate()
+    {
+        IDictionary<string, string>? seenHeaders = null;
+        UseShouldUnwrap(headers =>
+        {
+            seenHeaders = headers;
+            return true;
+        });
+
+        RunEnvelopHandlerTest();
+
+        Assert.That(seenHeaders, Is.EqualTo(NativeHeaders));
+    }
+
+    [Test]
+    public void Should_ignore_a_predicate_change_made_after_the_endpoint_was_configured()
+    {
+        // The handler holds the predicate captured when the configuration was cloned, so later changes are not picked up.
+        var unwrapper = cloudEventsConfiguration.EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()!;
+        EnvelopeHandler = new CloudEventJsonStructuredEnvelopeHandler(new(MeterFactory, TestEndpointName), cloudEventsConfiguration.Clone());
+        unwrapper.ShouldUnwrap = static _ => false;
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+    }
+
+    void UseShouldUnwrap(Func<IDictionary<string, string>, bool> predicate)
+    {
+        cloudEventsConfiguration.EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()!
+            .ShouldUnwrap = predicate;
+        EnvelopeHandler = new CloudEventJsonStructuredEnvelopeHandler(new(MeterFactory, TestEndpointName), cloudEventsConfiguration.Clone());
+    }
+
+    [Test]
     public void Should_return_null_for_invalid_body()
     {
         var bodyWriter = new ArrayBufferWriter<byte>();
