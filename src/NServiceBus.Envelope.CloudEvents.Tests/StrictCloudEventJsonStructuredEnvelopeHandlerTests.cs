@@ -148,6 +148,46 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    [TestCase("application/json; charset=utf-8")]
+    [TestCase("application/vnd.example+json; v=2")]
+    [TestCase("text/json")]
+    [TestCase("APPLICATION/JSON")]
+    public void Should_unmarshal_json_when_datacontenttype_declares_json(string dataContentType)
+    {
+        var cloudEventBody = new Dictionary<string, string>
+        {
+            ["property"] = "value"
+        };
+        Payload["datacontenttype"] = dataContentType;
+        Payload["data"] = cloudEventBody;
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.Multiple(() =>
+        {
+            AssertTypicalFields(actual);
+            Assert.That(actual.Body.Span.SequenceEqual(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(cloudEventBody))));
+        });
+    }
+
+    [Test]
+    [TestCase("application/jsonx")]
+    [TestCase("application/xjson")]
+    public void Should_unmarshal_text_when_datacontenttype_only_resembles_json(string dataContentType)
+    {
+        Payload["datacontenttype"] = dataContentType;
+        Payload["data"] = "{\"property\":\"value\"}";
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.Multiple(() =>
+        {
+            AssertTypicalFields(actual);
+            Assert.That(actual.Body.Span.SequenceEqual(Encoding.UTF8.GetBytes(Payload["data"]!.ToString()!)));
+        });
+    }
+
+    [Test]
     public void Should_unmarshal_base64_binary()
     {
         var rawPayload = "<much wow=\"xml\"/>";

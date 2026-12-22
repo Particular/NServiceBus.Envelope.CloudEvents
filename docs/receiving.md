@@ -46,8 +46,10 @@ Core reads the message ID from the unwrapped headers. Outbox deduplication there
 The binary handlers pass the body through unchanged. The structured handler writes the body from [`data` or `data_base64`][ce-json-data]:
 
 - the decoded `data_base64` value, when present;
-- the `data` string as UTF-8 text, when `datacontenttype` is present and does not end with `json`;
+- the `data` string as UTF-8 text, when `datacontenttype` is present and does not declare JSON;
 - the raw JSON of `data` otherwise.
+
+As the [JSON event format][ce-json-data] defines, `datacontenttype` declares JSON when its media type without parameters has a subtype of `json` or a subtype that ends with `+json`, for example `application/json; charset=utf-8` or `application/vnd.example+json`. The comparison ignores case, because media types are case-insensitive.
 
 Core then deserializes the body with the serializer selected from `NServiceBus.ContentType`, like any other message.
 

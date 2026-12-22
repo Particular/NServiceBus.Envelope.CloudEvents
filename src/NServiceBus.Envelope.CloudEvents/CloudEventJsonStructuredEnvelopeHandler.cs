@@ -18,7 +18,6 @@ static class CloudEventJsonStructuredConstants
     internal const string SourceProperty = "source";
     internal const string TimeProperty = "time";
     internal const string VersionProperty = "specversion";
-    internal const string JsonSuffix = "json";
     internal const string SupportedVersion = "1.0";
     internal const string SupportedContentType = "application/cloudevents+json";
     internal const string JsonContentType = "application/json";
@@ -287,7 +286,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
             }
 
             if (receivedCloudEvent.TryGetValue(CloudEventJsonStructuredConstants.DataContentTypeProperty,
-                    out var property) && !property.GetString().EndsWith(CloudEventJsonStructuredConstants.JsonSuffix))
+                    out var property) && !IsJsonMediaType(property.GetString()))
             {
                 if (Log.IsDebugEnabled)
                 {
@@ -313,6 +312,23 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
         {
             Log.DebugFormat("Empty inner body for message {0}", nativeMessageId);
         }
+    }
+
+    // https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md#31-handling-of-data
+    static bool IsJsonMediaType(string contentType)
+    {
+        var mediaType = contentType.AsSpan();
+        var parametersStart = mediaType.IndexOf(';');
+        if (parametersStart >= 0)
+        {
+            mediaType = mediaType[..parametersStart];
+        }
+
+        var subtype = mediaType.Trim();
+        subtype = subtype[(subtype.IndexOf('/') + 1)..];
+
+        return subtype.Equals("json", StringComparison.OrdinalIgnoreCase)
+            || subtype.EndsWith("+json", StringComparison.OrdinalIgnoreCase);
     }
 
     static bool TryGetHeader(CloudEventProperties receivedCloudEvent, string header, [MaybeNullWhen(false)] out string result)
