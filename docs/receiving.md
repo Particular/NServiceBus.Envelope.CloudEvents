@@ -12,7 +12,7 @@ The default order is JSON structured, HTTP binary, AMQP binary ([`EnvelopeUnwrap
 
 | Handler | Recognizes a message when | Invalid CloudEvent |
 |---|---|---|
-| [JSON structured][ce-json], strict (default) | Any header in the configured content type header list contains `application/cloudevents+json`. Header names are matched case-insensitively. | Throws when the body is not a JSON object, or when `id`, `source`, `type`, or both `data` and `data_base64` are missing |
+| [JSON structured][ce-json], strict (default) | Any header in the configured content type header list contains `application/cloudevents+json`. The header name and the value are matched case-insensitively. | Throws when the body is not a JSON object, or when `id`, `source`, `type`, or both `data` and `data_base64` are missing |
 | JSON structured, permissive | The transport headers do not contain `NServiceBus.MessageIntent`, and the body parses as a JSON object with a `type` property | Returns `null`, so the next handler is tried |
 | [HTTP binary][ce-http-binary] | Headers `ce-id`, `ce-source`, and `ce-type` are present, case insensitive | Recognition fails and the handler returns `null` |
 | [AMQP binary][ce-amqp-binary] | `id`, `source`, and `type` are present under the `cloudEvents:` or `cloudEvents_` prefix, case insensitive | Recognition fails and the handler returns `null` |
@@ -25,7 +25,7 @@ Permissive mode recognizes a CloudEvent from the body alone, so a regular NServi
 
 AMQP binary accepts the `cloudEvents:` prefix from [CloudEvents 1.0.2][ce-amqp-properties] and the `cloudEvents_` prefix that the [draft on the specification `main` branch][ce-amqp-properties-main] adds. Each attribute is looked up under both prefixes, so a message that mixes them is recognized.
 
-Strict mode reads the content type from the headers listed in `CloudEventJsonStructuredEnvelopeUnwrapper.ContentTypeHeaders`, which defaults to `NServiceBus.ContentType`, `Content-Type`, and `ContentType`. Header names are matched case-insensitively, and a header matches when its value contains `application/cloudevents+json`. Replace or extend the list when the content type arrives under a name the defaults do not cover. `CloudEventsFeature` copies the list during endpoint setup, like the rest of the configuration.
+Strict mode reads the content type from the headers listed in `CloudEventJsonStructuredEnvelopeUnwrapper.ContentTypeHeaders`, which defaults to `NServiceBus.ContentType`, `Content-Type`, and `ContentType`. A header matches when its name equals one in the list and its value contains `application/cloudevents+json`, both compared case-insensitively. Replace or extend the list when the content type arrives under a name the defaults do not cover. `CloudEventsFeature` copies the list during endpoint setup, like the rest of the configuration.
 
 ## Header mapping
 
@@ -48,8 +48,10 @@ Core reads the message ID from the unwrapped headers. Outbox deduplication there
 The binary handlers pass the body through unchanged. The structured handler writes the body from [`data` or `data_base64`][ce-json-data]:
 
 - the decoded `data_base64` value, when present;
-- the `data` string as UTF-8 text, when `datacontenttype` is present and does not end with `json`;
+- the `data` string as UTF-8 text, when `datacontenttype` is present and does not declare JSON;
 - the raw JSON of `data` otherwise.
+
+As the [JSON event format][ce-json-data] defines, `datacontenttype` declares JSON when its media type, stripped of parameters, has a subtype of `json` or a subtype that ends with `+json`, for example `application/json; charset=utf-8` or `application/vnd.example+json`. The comparison ignores case, because media types are case-insensitive.
 
 Core then deserializes the body with the serializer selected from `NServiceBus.ContentType`, like any other message.
 
