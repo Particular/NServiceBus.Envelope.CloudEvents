@@ -349,6 +349,114 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_default_to_the_documented_content_type_headers()
+    {
+        Assert.That(new CloudEventJsonStructuredEnvelopeUnwrapper().ContentTypeHeaders,
+            Is.EqualTo(new List<string> { "NServiceBus.ContentType", "Content-Type", "ContentType" }));
+    }
+
+    [Test]
+    [TestCase("NServiceBus.ContentType")]
+    [TestCase("nservicebus.contenttype")]
+    [TestCase("Content-Type")]
+    [TestCase("content-type")]
+    [TestCase("CONTENTTYPE")]
+    public void Should_recognize_the_content_type_under_any_header_in_the_list(string headerName)
+    {
+        NativeHeaders = new Dictionary<string, string>
+        {
+            [headerName] = "application/cloudevents+json; charset=utf8"
+        };
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+    }
+
+    [Test]
+    public void Should_return_null_when_no_header_in_the_list_carries_the_content_type()
+    {
+        NativeHeaders = new Dictionary<string, string>
+        {
+            ["X-Ce-Content-Type"] = "application/cloudevents+json; charset=utf8"
+        };
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body)? actual = RunEnvelopHandlerTest();
+
+        Assert.That(actual, Is.Null);
+    }
+
+    [Test]
+    public void Should_recognize_the_content_type_under_a_custom_header()
+    {
+        UseContentTypeHeaders("X-Ce-Content-Type");
+
+        NativeHeaders = new Dictionary<string, string>
+        {
+            ["X-Ce-Content-Type"] = "application/cloudevents+json; charset=utf8"
+        };
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+    }
+
+    [Test]
+    public void Should_ignore_the_default_headers_when_the_list_is_replaced()
+    {
+        UseContentTypeHeaders("X-Ce-Content-Type");
+
+        NativeHeaders = new Dictionary<string, string>
+        {
+            [Headers.ContentType] = "application/cloudevents+json; charset=utf8"
+        };
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body)? actual = RunEnvelopHandlerTest();
+
+        Assert.That(actual, Is.Null);
+    }
+
+    [Test]
+    public void Should_recognize_both_the_defaults_and_an_added_header()
+    {
+        cloudEventsConfiguration.EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()!
+            .ContentTypeHeaders.Add("X-Ce-Content-Type");
+        EnvelopeHandler = new CloudEventJsonStructuredEnvelopeHandler(new(MeterFactory, TestEndpointName), cloudEventsConfiguration.Clone());
+
+        foreach (var headerName in new[] { "Content-Type", "X-Ce-Content-Type" })
+        {
+            NativeHeaders = new Dictionary<string, string>
+            {
+                [headerName] = "application/cloudevents+json; charset=utf8"
+            };
+
+            (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+            Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName), $"for header {headerName}");
+        }
+    }
+
+    [Test]
+    public void Should_ignore_content_type_header_changes_made_after_the_endpoint_was_configured()
+    {
+        // The handler holds the list captured when the configuration was cloned, so later changes are not picked up.
+        var unwrapper = cloudEventsConfiguration.EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()!;
+        EnvelopeHandler = new CloudEventJsonStructuredEnvelopeHandler(new(MeterFactory, TestEndpointName), cloudEventsConfiguration.Clone());
+        unwrapper.ContentTypeHeaders = ["X-Ce-Content-Type"];
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+    }
+
+    void UseContentTypeHeaders(params string[] headerNames)
+    {
+        cloudEventsConfiguration.EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()!
+            .ContentTypeHeaders = headerNames;
+        EnvelopeHandler = new CloudEventJsonStructuredEnvelopeHandler(new(MeterFactory, TestEndpointName), cloudEventsConfiguration.Clone());
+    }
+
+    [Test]
     public void Should_unwrap_when_the_message_intent_header_is_present()
     {
         NativeHeaders[Headers.MessageIntent] = MessageIntent.Send.ToString();

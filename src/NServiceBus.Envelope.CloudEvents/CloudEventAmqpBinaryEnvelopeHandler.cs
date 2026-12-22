@@ -1,22 +1,23 @@
 ﻿namespace NServiceBus.Envelope.CloudEvents;
 
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Extensibility;
 using Logging;
 
 class CloudEventAmqpBinaryConstants
 {
-    internal const string HeaderPrefix = "cloudEvents:";
-    internal const string TypeProperty = HeaderPrefix + "type";
-    internal const string IdProperty = HeaderPrefix + "id";
-    internal const string SourceProperty = HeaderPrefix + "source";
-    internal const string TimeProperty = HeaderPrefix + "time";
-    internal const string VersionProperty = HeaderPrefix + "specversion";
+    internal static readonly string[] HeaderPrefixes = ["cloudEvents:", "cloudEvents_"];
+    internal const string TypeAttribute = "type";
+    internal const string IdAttribute = "id";
+    internal const string SourceAttribute = "source";
+    internal const string TimeAttribute = "time";
+    internal const string VersionAttribute = "specversion";
     internal const string SupportedVersion = "1.0";
     internal const string NullLiteral = "null";
 
-    internal static readonly string[] RequiredHeaders = [IdProperty, SourceProperty, TypeProperty];
+    internal static readonly string[] RequiredAttributes = [IdAttribute, SourceAttribute, TypeAttribute];
 }
 
 class CloudEventAmqpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEventsConfiguration config) : IEnvelopeHandler
@@ -64,7 +65,7 @@ class CloudEventAmqpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
             Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.EnclosedMessageTypes], CloudEventJsonStructuredConstants.TypeProperty, nativeMessageId);
         }
 
-        if (existingHeaders.TryGetValue(CloudEventAmqpBinaryConstants.TimeProperty, out var time)
+        if (TryGetCloudEventHeader(existingHeaders, CloudEventAmqpBinaryConstants.TimeAttribute, out var time)
             && !string.IsNullOrEmpty(time) && time != CloudEventAmqpBinaryConstants.NullLiteral)
         {
             /*
@@ -88,17 +89,34 @@ class CloudEventAmqpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
         return headersCopy;
     }
 
-    static string ExtractId(IDictionary<string, string> existingHeaders) => ExtractHeader(existingHeaders, CloudEventAmqpBinaryConstants.IdProperty);
+    static string ExtractId(IDictionary<string, string> existingHeaders) => ExtractHeader(existingHeaders, CloudEventAmqpBinaryConstants.IdAttribute);
 
     string ExtractType(IDictionary<string, string> existingHeaders)
     {
-        var cloudEventType = ExtractHeader(existingHeaders, CloudEventAmqpBinaryConstants.TypeProperty);
+        var cloudEventType = ExtractHeader(existingHeaders, CloudEventAmqpBinaryConstants.TypeAttribute);
         return config.GetEnclosedMessageTypes(cloudEventType);
     }
 
-    static string ExtractSource(IDictionary<string, string> existingHeaders) => ExtractHeader(existingHeaders, CloudEventAmqpBinaryConstants.SourceProperty);
+    static string ExtractSource(IDictionary<string, string> existingHeaders) => ExtractHeader(existingHeaders, CloudEventAmqpBinaryConstants.SourceAttribute);
 
-    static string ExtractHeader(IDictionary<string, string> existingHeaders, string property) => existingHeaders[property];
+    static string ExtractHeader(IDictionary<string, string> existingHeaders, string attribute) =>
+        TryGetCloudEventHeader(existingHeaders, attribute, out var value)
+            ? value
+            : throw new KeyNotFoundException($"Message does not carry the CloudEvents '{attribute}' attribute under any supported AMQP prefix.");
+
+    static bool TryGetCloudEventHeader(IDictionary<string, string> headers, string attribute, [MaybeNullWhen(false)] out string value)
+    {
+        foreach (var prefix in CloudEventAmqpBinaryConstants.HeaderPrefixes)
+        {
+            if (headers.TryGetValue(prefix + attribute, out value))
+            {
+                return true;
+            }
+        }
+
+        value = null;
+        return false;
+    }
 
     bool IsValidMessage(string nativeMessageId, IDictionary<string, string> headers)
     {
@@ -108,7 +126,7 @@ class CloudEventAmqpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
             return false;
         }
 
-        if (headers.TryGetValue(CloudEventAmqpBinaryConstants.VersionProperty, out var version))
+        if (TryGetCloudEventHeader(headers, CloudEventAmqpBinaryConstants.VersionAttribute, out var version))
         {
             if (version != CloudEventAmqpBinaryConstants.SupportedVersion)
             {
@@ -140,13 +158,13 @@ class CloudEventAmqpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
 
     static bool HasRequiredHeaders(string nativeMessageId, IDictionary<string, string> incomingHeaders)
     {
-        foreach (var header in CloudEventAmqpBinaryConstants.RequiredHeaders)
+        foreach (var attribute in CloudEventAmqpBinaryConstants.RequiredAttributes)
         {
-            if (!incomingHeaders.ContainsKey(header))
+            if (!TryGetCloudEventHeader(incomingHeaders, attribute, out _))
             {
                 if (Log.IsDebugEnabled)
                 {
-                    Log.DebugFormat("Message {0} has no property {1}", nativeMessageId, header);
+                    Log.DebugFormat("Message {0} has no property {1}", nativeMessageId, attribute);
                 }
 
                 return false;

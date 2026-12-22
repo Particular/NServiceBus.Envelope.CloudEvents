@@ -31,6 +31,8 @@ public class CloudEventsConfiguration
             kvp => string.Join(';', kvp.Value.Select(t => t.AssemblyQualifiedName)),
             StringComparer.OrdinalIgnoreCase);
         IsStrictJsonStructuredHandling = EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()?.EnvelopeHandlingMode == JsonStructureEnvelopeHandlingMode.Strict;
+        ContentTypeHeaders = EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()?.ContentTypeHeaders.ToArray()
+            ?? CloudEventJsonStructuredEnvelopeUnwrapper.DefaultContentTypeHeaders;
     }
 
     /// <summary>
@@ -44,6 +46,8 @@ public class CloudEventsConfiguration
     public EnvelopeUnwrappers EnvelopeUnwrappers { get; }
 
     internal bool IsStrictJsonStructuredHandling { get; }
+
+    internal IReadOnlyList<string> ContentTypeHeaders { get; } = CloudEventJsonStructuredEnvelopeUnwrapper.DefaultContentTypeHeaders;
 
     internal CloudEventsConfiguration Clone() => new(this);
 

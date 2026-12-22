@@ -60,7 +60,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
     public Dictionary<string, string>? UnwrapEnvelope(string nativeMessageId, IDictionary<string, string> incomingHeaders, ReadOnlySpan<byte> incomingBody, ContextBag extensions, IBufferWriter<byte> bodyWriter)
     {
         CloudEventProperties? receivedCloudEvent = config.IsStrictJsonStructuredHandling
-            ? StrictHandler.DeserializeOrThrow(nativeMessageId, incomingHeaders, incomingBody, metrics)
+            ? StrictHandler.DeserializeOrThrow(nativeMessageId, incomingHeaders, incomingBody, config.ContentTypeHeaders, metrics)
             : PermissiveHandler.DeserializeOrThrow(nativeMessageId, incomingHeaders, incomingBody, metrics);
 
         if (receivedCloudEvent == null)
@@ -339,9 +339,9 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
 
         internal static CloudEventProperties? DeserializeOrThrow(string nativeMessageId,
             IDictionary<string, string> incomingHeaders,
-            ReadOnlySpan<byte> body, CloudEventsMetrics metrics)
+            ReadOnlySpan<byte> body, IReadOnlyList<string> contentTypeHeaders, CloudEventsMetrics metrics)
         {
-            if (!HasCorrectContentTypeHeader(incomingHeaders))
+            if (!HasCorrectContentTypeHeader(incomingHeaders, contentTypeHeaders))
             {
                 if (Log.IsDebugEnabled)
                 {
@@ -390,9 +390,20 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
             return receivedCloudEvent;
         }
 
-        static bool HasCorrectContentTypeHeader(IDictionary<string, string> incomingHeaders) =>
-            incomingHeaders.TryGetValue(Headers.ContentType, out var value) &&
-            (value == CloudEventJsonStructuredConstants.SupportedContentType || value.Contains(CloudEventJsonStructuredConstants.SupportedContentType));
+        static bool HasCorrectContentTypeHeader(IDictionary<string, string> incomingHeaders, IReadOnlyList<string> contentTypeHeaders)
+        {
+            foreach (var header in incomingHeaders)
+            {
+                if (contentTypeHeaders.Any(name => string.Equals(header.Key, name, StringComparison.OrdinalIgnoreCase))
+                    && header.Value != null
+                    && header.Value.Contains(CloudEventJsonStructuredConstants.SupportedContentType, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         static void ThrowIfInvalidCloudEventAndRecordMetrics(string nativeMessageId,
             CloudEventProperties receivedCloudEvent, CloudEventsMetrics metrics)
