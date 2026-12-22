@@ -40,12 +40,12 @@ public partial class NullabilityWarnings
         var projectPath = Path.Combine(sourceDirectory, "NServiceBus.Envelope.CloudEvents", "NServiceBus.Envelope.CloudEvents.csproj");
         var repositoryRoot = Path.GetDirectoryName(sourceDirectory)!;
 
-        var warnings = await BuildWithNullableEnabled(projectPath, repositoryRoot, cancellationToken);
+        var warnings = await BuildWithNullableEnabled(projectPath, repositoryRoot, cancellationToken).ConfigureAwait(false);
 
         Approver.Verify(warnings);
     }
 
-    static async Task<string> BuildWithNullableEnabled(string projectPath, string repositoryRoot, CancellationToken cancellationToken = default)
+    static async Task<string> BuildWithNullableEnabled(string projectPath, string repositoryRoot, CancellationToken cancellationToken)
     {
         var startInfo = new ProcessStartInfo
         {
@@ -71,10 +71,10 @@ public partial class NullabilityWarnings
         var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
 
-        await process.WaitForExitAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
 
-        var output = await outputTask;
-        var error = await errorTask;
+        var output = await outputTask.ConfigureAwait(false);
+        var error = await errorTask.ConfigureAwait(false);
 
         Assert.That(process.ExitCode, Is.Zero, $"Build failed:{Environment.NewLine}{error}{Environment.NewLine}{output}");
 

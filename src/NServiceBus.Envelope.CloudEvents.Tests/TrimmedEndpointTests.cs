@@ -23,7 +23,7 @@ public class TrimmedEndpointTests
         {
             var publishResult = await RunProcess("dotnet",
                 $"publish \"{SampleProject}\" -c Release --artifacts-path \"{artifacts}\" -p:GeneratePackageOnBuild=false -p:TreatWarningsAsErrors=false -o \"{publishOutput}\" --nologo",
-                cancellationToken);
+                cancellationToken).ConfigureAwait(false);
 
             Assert.That(publishResult.ExitCode, Is.Zero, $"Publish failed:{Environment.NewLine}{publishResult.Output}");
 
@@ -31,7 +31,7 @@ public class TrimmedEndpointTests
             PublishWarnings.AssertNoWarningsExceptKnownCoreWarnings(publishResult.Output);
 
             var executable = Path.Combine(publishOutput, OperatingSystem.IsWindows() ? "TrimmedEndpoint.exe" : "TrimmedEndpoint");
-            var runResult = await RunProcess(executable, "", cancellationToken);
+            var runResult = await RunProcess(executable, "", cancellationToken).ConfigureAwait(false);
 
             using (Assert.EnterMultipleScope())
             {
@@ -66,7 +66,7 @@ public class TrimmedEndpointTests
         {
             var publishResult = await RunProcess("dotnet",
                 $"publish \"{SampleProject}\" -c Release --artifacts-path \"{artifacts}\" -p:GeneratePackageOnBuild=false -p:RunAotValidation=true -p:TreatWarningsAsErrors=false -r {runtimeIdentifier} -o \"{publishOutput}\" --nologo",
-                cancellationToken);
+                cancellationToken).ConfigureAwait(false);
 
             Assert.That(publishResult.ExitCode, Is.Zero, $"NativeAOT publish failed:{Environment.NewLine}{publishResult.Output}");
 
@@ -82,7 +82,7 @@ public class TrimmedEndpointTests
             Assert.That(sampleAotWarnings, Is.Empty, "IL2026/IL3050 warnings were emitted for the sample source, including generated code. Interception of AddMessageType/AddHandler/AddSaga may have failed, or generated registrations keep members annotated with RequiresUnreferencedCode.");
 
             var executable = Path.Combine(publishOutput, OperatingSystem.IsWindows() ? "TrimmedEndpoint.exe" : "TrimmedEndpoint");
-            var runResult = await RunProcess(executable, "", cancellationToken);
+            var runResult = await RunProcess(executable, "", cancellationToken).ConfigureAwait(false);
 
             using (Assert.EnterMultipleScope())
             {
@@ -179,9 +179,9 @@ public class TrimmedEndpointTests
         var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
 
-        await process.WaitForExitAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
 
-        return new ProcessResult(process.ExitCode, (await outputTask) + Environment.NewLine + (await errorTask));
+        return new ProcessResult(process.ExitCode, (await outputTask.ConfigureAwait(false)) + Environment.NewLine + (await errorTask.ConfigureAwait(false)));
     }
 
     sealed record ProcessResult(int ExitCode, string Output);

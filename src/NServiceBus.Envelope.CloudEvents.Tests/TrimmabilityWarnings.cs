@@ -39,7 +39,7 @@ public partial class TrimmabilityWarnings
             "NServiceBus.Envelope.CloudEvents",
             "NServiceBus.Envelope.CloudEvents.csproj"));
 
-        var warnings = await BuildWithTrimmingAnalyzerEnabled(projectPath, cancellationToken);
+        var warnings = await BuildWithTrimmingAnalyzerEnabled(projectPath, cancellationToken).ConfigureAwait(false);
 
         Approver.Verify(warnings);
     }
@@ -68,10 +68,10 @@ public partial class TrimmabilityWarnings
         var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
 
-        await process.WaitForExitAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
 
-        var output = await outputTask;
-        var error = await errorTask;
+        var output = await outputTask.ConfigureAwait(false);
+        var error = await errorTask.ConfigureAwait(false);
 
         Assert.That(process.ExitCode, Is.Zero, $"Build failed:{Environment.NewLine}{error}{Environment.NewLine}{output}");
 
