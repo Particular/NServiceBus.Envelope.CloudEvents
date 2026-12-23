@@ -55,7 +55,7 @@ public class CloudEventsConfiguration
 
     internal IReadOnlySet<string> ContentTypeHeaders { get; } = DefaultContentTypeHeaders;
 
-    internal Func<IDictionary<string, string>, bool> ShouldUnwrapInPermissiveMode { get; } = CloudEventJsonStructuredEnvelopeUnwrapper.DefaultShouldUnwrapInPermissiveMode;
+    internal Func<IReadOnlyDictionary<string, string>, bool> ShouldUnwrapInPermissiveMode { get; } = CloudEventJsonStructuredEnvelopeUnwrapper.DefaultShouldUnwrapInPermissiveMode;
 
     internal CloudEventsConfiguration Clone() => new(this);
 

@@ -1,6 +1,7 @@
 namespace NServiceBus.Envelope.CloudEvents;
 
 using System.Buffers;
+using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
@@ -505,9 +506,11 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
     {
         internal static CloudEventProperties? DeserializeOrThrow(string nativeMessageId,
             IDictionary<string, string> incomingHeaders,
-            ReadOnlySpan<byte> body, Func<IDictionary<string, string>, bool> shouldUnwrap, CloudEventsMetrics metrics)
+            ReadOnlySpan<byte> body, Func<IReadOnlyDictionary<string, string>, bool> shouldUnwrap, CloudEventsMetrics metrics)
         {
-            if (!shouldUnwrap(incomingHeaders))
+            var readOnlyHeaders = incomingHeaders as IReadOnlyDictionary<string, string> ?? new ReadOnlyDictionary<string, string>(incomingHeaders);
+
+            if (!shouldUnwrap(readOnlyHeaders))
             {
                 if (Log.IsDebugEnabled)
                 {

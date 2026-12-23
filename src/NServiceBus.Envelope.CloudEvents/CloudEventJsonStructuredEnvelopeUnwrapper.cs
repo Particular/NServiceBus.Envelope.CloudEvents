@@ -9,7 +9,7 @@ public class CloudEventJsonStructuredEnvelopeUnwrapper : EnvelopeUnwrapper
 {
     internal static readonly IReadOnlyList<string> DefaultContentTypeHeaders = [Headers.ContentType, "Content-Type", "ContentType"];
 
-    internal static readonly Func<IDictionary<string, string>, bool> DefaultShouldUnwrapInPermissiveMode =
+    internal static readonly Func<IReadOnlyDictionary<string, string>, bool> DefaultShouldUnwrapInPermissiveMode =
         static headers => !headers.ContainsKey(Headers.MessageIntent);
 
     internal override void RegisterUnwrapper(FeatureConfigurationContext context, Action<object> unwrapperDiagnosticWriter)
@@ -50,12 +50,12 @@ public class CloudEventJsonStructuredEnvelopeUnwrapper : EnvelopeUnwrapper
     /// to leave the message to the next envelope handler. The default returns <c>false</c> when the headers contain
     /// <c>NServiceBus.MessageIntent</c>, which NServiceBus sets on messages that it sent. Replace the predicate to
     /// skip on a different signal, or return <c>true</c> always to parse every body. Strict mode does not run this
-    /// predicate; it gates on <see cref="ContentTypeHeaders"/>. The predicate receives the same transport headers the
-    /// handler received, so a change it makes is visible in the headers the handler returns. The predicate is read when
-    /// the endpoint starts, so later changes have no effect.
+    /// predicate; it gates on <see cref="ContentTypeHeaders"/>. The predicate reads the transport headers through a
+    /// read-only view, so it cannot add or change a header. The predicate is read when the endpoint starts, so later
+    /// changes have no effect.
     /// </summary>
     /// <exception cref="ArgumentNullException">The assigned value is <c>null</c>.</exception>
-    public Func<IDictionary<string, string>, bool> ShouldUnwrapInPermissiveMode
+    public Func<IReadOnlyDictionary<string, string>, bool> ShouldUnwrapInPermissiveMode
     {
         get => field;
         set

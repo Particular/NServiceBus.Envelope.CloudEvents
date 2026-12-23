@@ -413,7 +413,7 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     [Test]
     public void Should_pass_the_incoming_headers_to_the_predicate()
     {
-        IDictionary<string, string>? seenHeaders = null;
+        IReadOnlyDictionary<string, string>? seenHeaders = null;
         UseShouldUnwrap(headers =>
         {
             seenHeaders = headers;
@@ -422,7 +422,11 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
 
         RunEnvelopHandlerTest();
 
-        Assert.That(seenHeaders, Is.EqualTo(NativeHeaders));
+        Assert.Multiple(() =>
+        {
+            Assert.That(seenHeaders, Is.EqualTo(NativeHeaders));
+            Assert.That(seenHeaders, Is.SameAs(NativeHeaders), "the read-only view should not copy the headers");
+        });
     }
 
     [Test]
@@ -438,7 +442,7 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
         Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
     }
 
-    void UseShouldUnwrap(Func<IDictionary<string, string>, bool> predicate)
+    void UseShouldUnwrap(Func<IReadOnlyDictionary<string, string>, bool> predicate)
     {
         cloudEventsConfiguration.EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()!
             .ShouldUnwrapInPermissiveMode = predicate;
