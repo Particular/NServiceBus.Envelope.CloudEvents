@@ -30,10 +30,11 @@ class CloudEventPropertyValue
 {
     public JsonValueKind ValueKind { get; init; }
     public string? StringValue { get; init; }
-    public ReadOnlyMemory<byte> RawJsonBytes { get; init; }
+    public int RawStart { get; init; }
+    public int RawLength { get; init; }
 
     public string GetString() => StringValue ?? throw new InvalidOperationException("Value is not a string");
-    public string GetRawText() => Encoding.UTF8.GetString(RawJsonBytes.Span);
+    public string GetRawText(ReadOnlySpan<byte> json) => Encoding.UTF8.GetString(json.Slice(RawStart, RawLength));
 }
 
 class CloudEventProperties
@@ -67,8 +68,8 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
             return null;
         }
 
-        ExtractBody(nativeMessageId, receivedCloudEvent, bodyWriter);
-        return ExtractHeaders(nativeMessageId, incomingHeaders, receivedCloudEvent);
+        ExtractBody(nativeMessageId, receivedCloudEvent, incomingBody, bodyWriter);
+        return ExtractHeaders(nativeMessageId, incomingHeaders, receivedCloudEvent, incomingBody);
     }
 
     static CloudEventProperties? ParseCloudEventJson(ReadOnlySpan<byte> json)
@@ -123,8 +124,8 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
 
             CloudEventPropertyValue value = valueKind switch
             {
-                JsonValueKind.String => CaptureStringValue(ref reader, json),
-                JsonValueKind.Object or JsonValueKind.Array => CaptureComplexValue(ref reader, json, valueKind),
+                JsonValueKind.String => CaptureStringValue(ref reader),
+                JsonValueKind.Object or JsonValueKind.Array => CaptureComplexValue(ref reader, valueKind),
                 JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null or JsonValueKind.Undefined => CapturePrimitiveValue(ref reader, valueKind),
                 _ => CapturePrimitiveValue(ref reader, valueKind)
             };
@@ -135,7 +136,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
         return properties;
     }
 
-    static CloudEventPropertyValue CaptureComplexValue(ref Utf8JsonReader reader, ReadOnlySpan<byte> json, JsonValueKind valueKind)
+    static CloudEventPropertyValue CaptureComplexValue(ref Utf8JsonReader reader, JsonValueKind valueKind)
     {
         // Capture the raw JSON for complex types
         var startPosition = reader.TokenStartIndex;
@@ -146,43 +147,40 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
         {
         }
 
-        var length = (int)(reader.TokenStartIndex + reader.ValueSpan.Length - startPosition);
-        var rawJson = json.Slice((int)startPosition, length);
-
         return new CloudEventPropertyValue
         {
             ValueKind = valueKind,
-            RawJsonBytes = rawJson.ToArray()
+            RawStart = (int)startPosition,
+            RawLength = (int)(reader.TokenStartIndex + reader.ValueSpan.Length - startPosition)
         };
     }
 
-    // Utf8JsonReader.ValueSpan excludes the surrounding quotes of a string token, so the token is sliced from the
-    // source to keep RawJsonBytes valid JSON with the source's own escaping.
-    static CloudEventPropertyValue CaptureStringValue(ref Utf8JsonReader reader, ReadOnlySpan<byte> json)
+    // Utf8JsonReader.ValueSpan excludes the surrounding quotes of a string token, so the length adds them back to keep
+    // the raw token valid JSON with the source's own escaping.
+    static CloudEventPropertyValue CaptureStringValue(ref Utf8JsonReader reader)
     {
-        var start = (int)reader.TokenStartIndex;
         return new CloudEventPropertyValue
         {
             ValueKind = JsonValueKind.String,
             StringValue = reader.GetString(),
-            RawJsonBytes = json.Slice(start, reader.ValueSpan.Length + 2).ToArray()
+            RawStart = (int)reader.TokenStartIndex,
+            RawLength = reader.ValueSpan.Length + 2
         };
     }
 
     static CloudEventPropertyValue CapturePrimitiveValue(ref Utf8JsonReader reader, JsonValueKind valueKind)
     {
-        // For primitive types, capture as both string and raw JSON
-        var rawJson = reader.ValueSpan;
         return new CloudEventPropertyValue
         {
             ValueKind = valueKind,
             StringValue = valueKind == JsonValueKind.Number ? reader.GetDouble().ToString() : reader.GetString(),
-            RawJsonBytes = rawJson.ToArray()
+            RawStart = (int)reader.TokenStartIndex,
+            RawLength = reader.ValueSpan.Length
         };
     }
 
     Dictionary<string, string> ExtractHeaders(string nativeMessageId, IDictionary<string, string> existingHeaders,
-        CloudEventProperties receivedCloudEvent)
+        CloudEventProperties receivedCloudEvent, ReadOnlySpan<byte> json)
     {
         var headersCopy = existingHeaders.ToDictionary(k => k.Key, k => k.Value);
 
@@ -199,7 +197,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
 
             headersCopy[kvp.Key] = kvp.Value.ValueKind == JsonValueKind.String
                 ? kvp.Value.GetString()
-                : kvp.Value.GetRawText();
+                : kvp.Value.GetRawText(json);
 
             if (Log.IsDebugEnabled)
             {
@@ -274,7 +272,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
         return config.GetEnclosedMessageTypes(cloudEventType);
     }
 
-    static void ExtractBody(string nativeMessageId, CloudEventProperties receivedCloudEvent, IBufferWriter<byte> bodyWriter)
+    static void ExtractBody(string nativeMessageId, CloudEventProperties receivedCloudEvent, ReadOnlySpan<byte> json, IBufferWriter<byte> bodyWriter)
     {
         if (TryGetHeader(receivedCloudEvent, CloudEventJsonStructuredConstants.DataBase64Property, out var base64Body))
         {
@@ -312,7 +310,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
             }
             if (data.ValueKind is not JsonValueKind.Undefined and not JsonValueKind.Null)
             {
-                bodyWriter.Write(data.RawJsonBytes.Span);
+                bodyWriter.Write(json.Slice(data.RawStart, data.RawLength));
                 return;
             }
         }
