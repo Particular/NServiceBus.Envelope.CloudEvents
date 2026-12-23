@@ -148,6 +148,35 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    [TestCase("application/json")]
+    [TestCase("application/json; charset=utf-8")]
+    [TestCase("application/vnd.example+json")]
+    public void Should_write_string_data_as_json_when_datacontenttype_declares_json(string dataContentType)
+    {
+        Payload["datacontenttype"] = dataContentType;
+        Payload["data"] = "hello";
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.Multiple(() =>
+        {
+            AssertTypicalFields(actual);
+            Assert.That(Encoding.UTF8.GetString(actual.Body.Span), Is.EqualTo("\"hello\""));
+        });
+    }
+
+    [Test]
+    public void Should_keep_the_source_escaping_for_string_data_declaring_json()
+    {
+        Payload["datacontenttype"] = "application/json";
+        Payload["data"] = "say \"hi\"";
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(JsonSerializer.Deserialize<string>(actual.Body.Span), Is.EqualTo("say \"hi\""));
+    }
+
+    [Test]
     [TestCase("application/jsonx")]
     [TestCase("application/xjson")]
     public void Should_unmarshal_text_when_datacontenttype_only_resembles_json(string dataContentType)

@@ -123,11 +123,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
 
             CloudEventPropertyValue value = valueKind switch
             {
-                JsonValueKind.String => new CloudEventPropertyValue
-                {
-                    ValueKind = JsonValueKind.String,
-                    StringValue = reader.GetString()
-                },
+                JsonValueKind.String => CaptureStringValue(ref reader, json),
                 JsonValueKind.Object or JsonValueKind.Array => CaptureComplexValue(ref reader, json, valueKind),
                 JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null or JsonValueKind.Undefined => CapturePrimitiveValue(ref reader, valueKind),
                 _ => CapturePrimitiveValue(ref reader, valueKind)
@@ -157,6 +153,19 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
         {
             ValueKind = valueKind,
             RawJsonBytes = rawJson.ToArray()
+        };
+    }
+
+    // Utf8JsonReader.ValueSpan excludes the surrounding quotes of a string token, so the token is sliced from the
+    // source to keep RawJsonBytes valid JSON with the source's own escaping.
+    static CloudEventPropertyValue CaptureStringValue(ref Utf8JsonReader reader, ReadOnlySpan<byte> json)
+    {
+        var start = (int)reader.TokenStartIndex;
+        return new CloudEventPropertyValue
+        {
+            ValueKind = JsonValueKind.String,
+            StringValue = reader.GetString(),
+            RawJsonBytes = json.Slice(start, reader.ValueSpan.Length + 2).ToArray()
         };
     }
 

@@ -57,7 +57,7 @@ The binary handlers pass the body through unchanged. The structured handler writ
 
 - the decoded `data_base64` value, when present;
 - the `data` string as UTF-8 text, when `datacontenttype` is present and does not declare JSON;
-- the raw JSON of `data` otherwise.
+- the raw JSON of `data` otherwise, which for a string value is the quoted token as the envelope carried it.
 
 As the [JSON event format][ce-json-data] defines, `datacontenttype` declares JSON when its media type, stripped of parameters, has a subtype of `json` or a subtype that ends with `+json`, for example `application/json; charset=utf-8` or `application/vnd.example+json`. The comparison ignores case, because media types are case-insensitive.
 
