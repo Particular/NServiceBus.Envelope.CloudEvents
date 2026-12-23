@@ -13,6 +13,7 @@ class CloudEventHttpBinaryConstants
     internal const string SourceProperty = HeaderPrefix + "source";
     internal const string TimeProperty = HeaderPrefix + "time";
     internal const string VersionProperty = HeaderPrefix + "specversion";
+    internal const string ContentTypeHeader = "Content-Type";
     internal const string SupportedVersion = "1.0";
     internal const string NullLiteral = "null";
 
@@ -81,6 +82,22 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
             if (Log.IsDebugEnabled)
             {
                 Log.DebugFormat("No time extracted for messageId {0}", nativeMessageId);
+            }
+        }
+
+        if (existingHeaders.TryGetValue(CloudEventHttpBinaryConstants.ContentTypeHeader, out var contentType) && !string.IsNullOrWhiteSpace(contentType))
+        {
+            headersCopy[Headers.ContentType] = contentType;
+            if (Log.IsDebugEnabled)
+            {
+                Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.ContentType], CloudEventHttpBinaryConstants.ContentTypeHeader, nativeMessageId);
+            }
+        }
+        else
+        {
+            if (Log.IsDebugEnabled)
+            {
+                Log.DebugFormat("No content type extracted for messageId {0}", nativeMessageId);
             }
         }
 

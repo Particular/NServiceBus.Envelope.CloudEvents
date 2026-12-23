@@ -39,11 +39,17 @@ All three handlers start from a copy of the transport headers and then set these
 | [`source`][ce-source] | `NServiceBus.ReplyToAddress` | Replies are not supported; see [below](#replies) |
 | [`type`][ce-type] | `NServiceBus.EnclosedMessageTypes` | Mapped through `TypeMappings`; see [Type mapping](#type-mapping) |
 | [`time`][ce-time] | `NServiceBus.TimeSent` | Converted to the NServiceBus wire format; skipped when missing, empty, or `null` |
-| [`datacontenttype`][ce-datacontenttype] | `NServiceBus.ContentType` | Structured mode only. Defaults to `application/json` when missing, which replaces `application/cloudevents+json` |
+| [`datacontenttype`][ce-datacontenttype] | `NServiceBus.ContentType` | Structured mode reads the `datacontenttype` envelope property and defaults to `application/json` when missing, which replaces `application/cloudevents+json`. Binary modes read the transport `Content-Type` header; see [below](#content-type-in-binary-modes) |
 
 The structured handler also copies every attribute, including [extension attributes][ce-extensions] and the attributes in the table, to a header named after the attribute in lowercase. It skips `data`, `data_base64`, and attributes whose value is `null`. Object and array values are copied as JSON text. The binary handlers keep the `ce-` and `cloudEvents:` or `cloudEvents_` headers as they arrived.
 
 Core reads the message ID from the unwrapped headers. Outbox deduplication therefore uses the CloudEvent `id` alone. The CloudEvents specification makes only `source` plus `id` unique, so two producers that reuse an `id` are treated as duplicates.
+
+### Content type in binary modes
+
+In binary content mode the data content type arrives in the protocol's `Content-Type` header, which the [HTTP][ce-http-binary] and [AMQP][ce-amqp-binary] bindings map to `datacontenttype`. Both binary handlers copy `Content-Type`, matched case-insensitively, to `NServiceBus.ContentType`, and skip it when the header is absent, empty, or only whitespace. The copied value replaces one the transport already set on `NServiceBus.ContentType`. The original `Content-Type` header stays in the unwrapped headers as it arrived.
+
+Core selects the serializer from `NServiceBus.ContentType`, so the copied value decides how the body is deserialized. The header name is fixed: unlike strict JSON structured mode, binary modes do not read `CloudEventJsonStructuredEnvelopeUnwrapper.ContentTypeHeaders`.
 
 ## Body extraction
 
