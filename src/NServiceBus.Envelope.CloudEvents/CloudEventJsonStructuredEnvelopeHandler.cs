@@ -110,7 +110,8 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
             {
                 JsonTokenType.String => JsonValueKind.String,
                 JsonTokenType.Number => JsonValueKind.Number,
-                JsonTokenType.True or JsonTokenType.False => JsonValueKind.True,
+                JsonTokenType.True => JsonValueKind.True,
+                JsonTokenType.False => JsonValueKind.False,
                 JsonTokenType.Null => JsonValueKind.Null,
                 JsonTokenType.StartObject => JsonValueKind.Object,
                 JsonTokenType.StartArray => JsonValueKind.Array,
@@ -173,7 +174,14 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
         return new CloudEventPropertyValue
         {
             ValueKind = valueKind,
-            StringValue = valueKind == JsonValueKind.Number ? reader.GetDouble().ToString() : reader.GetString(),
+            StringValue = valueKind switch
+            {
+                JsonValueKind.Number => reader.GetDouble().ToString(),
+                JsonValueKind.True => "true",
+                JsonValueKind.False => "false",
+                JsonValueKind.Undefined or JsonValueKind.Object or JsonValueKind.Array or JsonValueKind.String or JsonValueKind.Null => reader.GetString(),
+                _ => reader.GetString()
+            },
             RawStart = (int)reader.TokenStartIndex,
             RawLength = reader.ValueSpan.Length
         };
