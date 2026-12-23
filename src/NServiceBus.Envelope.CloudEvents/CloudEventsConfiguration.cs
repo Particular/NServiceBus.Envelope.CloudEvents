@@ -7,6 +7,9 @@ using System.Collections.Frozen;
 /// </summary>
 public class CloudEventsConfiguration
 {
+    static readonly IReadOnlySet<string> DefaultContentTypeHeaders =
+        CloudEventJsonStructuredEnvelopeUnwrapper.DefaultContentTypeHeaders.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
     readonly FrozenDictionary<string, string> enclosedMessageTypes = FrozenDictionary<string, string>.Empty;
 
     /// <summary>
@@ -30,11 +33,12 @@ public class CloudEventsConfiguration
             kvp => kvp.Key,
             kvp => string.Join(';', kvp.Value.Select(t => t.AssemblyQualifiedName)),
             StringComparer.OrdinalIgnoreCase);
-        IsStrictJsonStructuredHandling = EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()?.EnvelopeHandlingMode == JsonStructureEnvelopeHandlingMode.Strict;
-        ContentTypeHeaders = EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()?.ContentTypeHeaders.ToArray()
-            ?? CloudEventJsonStructuredEnvelopeUnwrapper.DefaultContentTypeHeaders;
-        ShouldUnwrap = EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()?.ShouldUnwrap
-            ?? CloudEventJsonStructuredEnvelopeUnwrapper.DefaultShouldUnwrap;
+        var jsonStructured = EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>();
+        IsStrictJsonStructuredHandling = jsonStructured?.EnvelopeHandlingMode == JsonStructureEnvelopeHandlingMode.Strict;
+        ContentTypeHeaders = jsonStructured?.ContentTypeHeaders.ToFrozenSet(StringComparer.OrdinalIgnoreCase)
+            ?? DefaultContentTypeHeaders;
+        ShouldUnwrapInPermissiveMode = jsonStructured?.ShouldUnwrapInPermissiveMode
+            ?? CloudEventJsonStructuredEnvelopeUnwrapper.DefaultShouldUnwrapInPermissiveMode;
     }
 
     /// <summary>
@@ -49,9 +53,9 @@ public class CloudEventsConfiguration
 
     internal bool IsStrictJsonStructuredHandling { get; }
 
-    internal IReadOnlyList<string> ContentTypeHeaders { get; } = CloudEventJsonStructuredEnvelopeUnwrapper.DefaultContentTypeHeaders;
+    internal IReadOnlySet<string> ContentTypeHeaders { get; } = DefaultContentTypeHeaders;
 
-    internal Func<IDictionary<string, string>, bool> ShouldUnwrap { get; } = CloudEventJsonStructuredEnvelopeUnwrapper.DefaultShouldUnwrap;
+    internal Func<IDictionary<string, string>, bool> ShouldUnwrapInPermissiveMode { get; } = CloudEventJsonStructuredEnvelopeUnwrapper.DefaultShouldUnwrapInPermissiveMode;
 
     internal CloudEventsConfiguration Clone() => new(this);
 

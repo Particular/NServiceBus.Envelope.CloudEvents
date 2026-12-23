@@ -21,7 +21,7 @@ The check applies only to permissive mode. Strict mode keeps its `Content-Type` 
 - Regular NServiceBus messages reach their handlers with permissive mode enabled, the same as with it disabled.
 - A CloudEvents producer that copies an `NServiceBus.MessageIntent` header onto its events is no longer unwrapped. Accepted: no CloudEvents binding puts NServiceBus headers on an event, and a producer that does is already sending NServiceBus messages.
 - The `nservicebus.envelope.cloud_events.received.unwrapping_attempt` counter no longer counts regular NServiceBus messages in permissive mode, because the handler rejects them before parsing. A dashboard that reads the counter as messages received sees a drop. Accepted; the counter counts CloudEvent unwrap attempts.
-- The check is a replaceable predicate, `CloudEventJsonStructuredEnvelopeUnwrapper.ShouldUnwrap`, whose default is the `NServiceBus.MessageIntent` check, so an endpoint that needs a different signal configures one instead of giving up permissive mode. [How receiving works](../receiving.md#how-each-handler-recognizes-a-cloudevent) documents the predicate.
+- The check is a replaceable predicate, `CloudEventJsonStructuredEnvelopeUnwrapper.ShouldUnwrapInPermissiveMode`, whose default is the `NServiceBus.MessageIntent` check, so an endpoint that needs a different signal configures one instead of giving up permissive mode. [How receiving works](../receiving.md#how-each-handler-recognizes-a-cloudevent) documents the predicate.
 
 ## Alternative approaches
 

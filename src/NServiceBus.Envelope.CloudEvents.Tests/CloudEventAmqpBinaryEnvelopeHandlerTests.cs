@@ -213,6 +213,26 @@ class CloudEventAmqpBinaryEnvelopeHandlerTests
         Assert.That(actual, Is.Null);
     }
 
+    [Test]
+    public void Should_prefer_the_colon_prefix_when_an_attribute_is_present_under_both_prefixes()
+    {
+        NativeHeaders["cloudEvents_id"] = "underscore-id";
+        NativeHeaders["cloudEvents_source"] = "/underscore-context";
+        NativeHeaders["cloudEvents_type"] = "com.example.otherevent";
+        NativeHeaders["cloudEvents:id"] = NativeMessageId;
+        NativeHeaders["cloudEvents:source"] = ExpectedSource;
+        NativeHeaders["cloudEvents:type"] = "com.example.someevent";
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(actual.Headers[Headers.MessageId], Is.EqualTo(NativeMessageId));
+            Assert.That(actual.Headers[Headers.ReplyToAddress], Is.EqualTo(ExpectedSource));
+            Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+        });
+    }
+
     (Dictionary<string, string> headers, ReadOnlyMemory<byte> body)? RunEnvelopHandlerTest()
     {
         var bodyWriter = new ArrayBufferWriter<byte>();

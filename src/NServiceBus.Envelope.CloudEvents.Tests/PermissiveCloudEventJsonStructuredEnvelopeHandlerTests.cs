@@ -303,13 +303,26 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     [Test]
     public void Should_default_to_skipping_messages_that_carry_the_message_intent_header()
     {
-        var shouldUnwrap = new CloudEventJsonStructuredEnvelopeUnwrapper().ShouldUnwrap;
+        var shouldUnwrap = new CloudEventJsonStructuredEnvelopeUnwrapper().ShouldUnwrapInPermissiveMode;
 
         Assert.Multiple(() =>
         {
             Assert.That(shouldUnwrap(new Dictionary<string, string> { [Headers.MessageIntent] = MessageIntent.Send.ToString() }), Is.False);
             Assert.That(shouldUnwrap(new Dictionary<string, string> { [Headers.ContentType] = "application/json" }), Is.True);
             Assert.That(shouldUnwrap(new Dictionary<string, string>()), Is.True);
+        });
+    }
+
+    [Test]
+    public void Should_reject_a_null_predicate()
+    {
+        var unwrapper = new CloudEventJsonStructuredEnvelopeUnwrapper();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => unwrapper.ShouldUnwrapInPermissiveMode = null!, Throws.ArgumentNullException.With.Property("ParamName")
+                .EqualTo(nameof(CloudEventJsonStructuredEnvelopeUnwrapper.ShouldUnwrapInPermissiveMode)));
+            Assert.That(unwrapper.ShouldUnwrapInPermissiveMode, Is.SameAs(CloudEventJsonStructuredEnvelopeUnwrapper.DefaultShouldUnwrapInPermissiveMode));
         });
     }
 
@@ -341,7 +354,7 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     public void Should_keep_the_default_check_when_the_predicate_wraps_it()
     {
         var defaultShouldUnwrap = cloudEventsConfiguration.EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()!
-            .ShouldUnwrap;
+            .ShouldUnwrapInPermissiveMode;
         UseShouldUnwrap(headers => defaultShouldUnwrap(headers) && !headers.ContainsKey("X-Internal"));
 
         NativeHeaders["X-Internal"] = "true";
@@ -373,7 +386,7 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
         // The handler holds the predicate captured when the configuration was cloned, so later changes are not picked up.
         var unwrapper = cloudEventsConfiguration.EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()!;
         EnvelopeHandler = new CloudEventJsonStructuredEnvelopeHandler(new(MeterFactory, TestEndpointName), cloudEventsConfiguration.Clone());
-        unwrapper.ShouldUnwrap = static _ => false;
+        unwrapper.ShouldUnwrapInPermissiveMode = static _ => false;
 
         (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
 
@@ -383,7 +396,7 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     void UseShouldUnwrap(Func<IDictionary<string, string>, bool> predicate)
     {
         cloudEventsConfiguration.EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()!
-            .ShouldUnwrap = predicate;
+            .ShouldUnwrapInPermissiveMode = predicate;
         EnvelopeHandler = new CloudEventJsonStructuredEnvelopeHandler(new(MeterFactory, TestEndpointName), cloudEventsConfiguration.Clone());
     }
 

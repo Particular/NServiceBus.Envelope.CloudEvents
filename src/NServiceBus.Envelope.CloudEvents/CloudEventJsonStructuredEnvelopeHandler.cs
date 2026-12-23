@@ -60,7 +60,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
     {
         CloudEventProperties? receivedCloudEvent = config.IsStrictJsonStructuredHandling
             ? StrictHandler.DeserializeOrThrow(nativeMessageId, incomingHeaders, incomingBody, config.ContentTypeHeaders, metrics)
-            : PermissiveHandler.DeserializeOrThrow(nativeMessageId, incomingHeaders, incomingBody, config.ShouldUnwrap, metrics);
+            : PermissiveHandler.DeserializeOrThrow(nativeMessageId, incomingHeaders, incomingBody, config.ShouldUnwrapInPermissiveMode, metrics);
 
         if (receivedCloudEvent == null)
         {
@@ -358,7 +358,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
 
         internal static CloudEventProperties? DeserializeOrThrow(string nativeMessageId,
             IDictionary<string, string> incomingHeaders,
-            ReadOnlySpan<byte> body, IReadOnlyList<string> contentTypeHeaders, CloudEventsMetrics metrics)
+            ReadOnlySpan<byte> body, IReadOnlySet<string> contentTypeHeaders, CloudEventsMetrics metrics)
         {
             if (!HasCorrectContentTypeHeader(incomingHeaders, contentTypeHeaders))
             {
@@ -409,13 +409,12 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
             return receivedCloudEvent;
         }
 
-        static bool HasCorrectContentTypeHeader(IDictionary<string, string> incomingHeaders, IReadOnlyList<string> contentTypeHeaders)
+        static bool HasCorrectContentTypeHeader(IDictionary<string, string> incomingHeaders, IReadOnlySet<string> contentTypeHeaders)
         {
             foreach (var header in incomingHeaders)
             {
-                if (contentTypeHeaders.Any(name => string.Equals(header.Key, name, StringComparison.OrdinalIgnoreCase))
-                    && header.Value != null
-                    && header.Value.Contains(CloudEventJsonStructuredConstants.SupportedContentType, StringComparison.OrdinalIgnoreCase))
+                if (contentTypeHeaders.Contains(header.Key)
+                    && header.Value?.Contains(CloudEventJsonStructuredConstants.SupportedContentType, StringComparison.OrdinalIgnoreCase) == true)
                 {
                     return true;
                 }
@@ -497,7 +496,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
             {
                 if (Log.IsDebugEnabled)
                 {
-                    Log.DebugFormat("Message {0} was rejected by the configured {1} predicate and won't be unwrapped as a CloudEvent", nativeMessageId, nameof(CloudEventJsonStructuredEnvelopeUnwrapper.ShouldUnwrap));
+                    Log.DebugFormat("Message {0} was rejected by the configured {1} predicate and won't be unwrapped as a CloudEvent", nativeMessageId, nameof(CloudEventJsonStructuredEnvelopeUnwrapper.ShouldUnwrapInPermissiveMode));
                 }
 
                 return null;

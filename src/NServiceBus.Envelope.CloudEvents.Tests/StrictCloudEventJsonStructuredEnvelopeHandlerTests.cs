@@ -408,6 +408,19 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_reject_a_null_content_type_header_list()
+    {
+        var unwrapper = new CloudEventJsonStructuredEnvelopeUnwrapper();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => unwrapper.ContentTypeHeaders = null!, Throws.ArgumentNullException.With.Property("ParamName")
+                .EqualTo(nameof(CloudEventJsonStructuredEnvelopeUnwrapper.ContentTypeHeaders)));
+            Assert.That(unwrapper.ContentTypeHeaders, Is.EqualTo(new List<string> { "NServiceBus.ContentType", "Content-Type", "ContentType" }));
+        });
+    }
+
+    [Test]
     [TestCase("NServiceBus.ContentType")]
     [TestCase("nservicebus.contenttype")]
     [TestCase("Content-Type")]
@@ -519,10 +532,10 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
-    public void Should_ignore_the_should_unwrap_predicate()
+    public void Should_ignore_the_permissive_unwrap_predicate()
     {
         cloudEventsConfiguration.EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()!
-            .ShouldUnwrap = static _ => false;
+            .ShouldUnwrapInPermissiveMode = static _ => false;
         EnvelopeHandler = new CloudEventJsonStructuredEnvelopeHandler(new(MeterFactory, TestEndpointName), cloudEventsConfiguration.Clone());
 
         (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
