@@ -19,6 +19,7 @@ public class CloudEventsConfiguration
     {
         TypeMappings = new(StringComparer.OrdinalIgnoreCase);
         EnvelopeUnwrappers = [];
+        MessageTypeAttributes = [];
     }
 
     // Shields the runtime from later changes to the user-provided instance, everything the handlers need is computed here.
@@ -26,6 +27,7 @@ public class CloudEventsConfiguration
     {
         TypeMappings = new(source.TypeMappings.Select(kvp => KeyValuePair.Create(kvp.Key, (Type[])kvp.Value.Clone())), StringComparer.OrdinalIgnoreCase);
         EnvelopeUnwrappers = source.EnvelopeUnwrappers;
+        MessageTypeAttributes = [.. source.MessageTypeAttributes];
 
         // Assembly-qualified names allow Core to load the mapped types even when they are not registered
         // in the message metadata registry, and ';' is the separator Core expects for multiple types.
@@ -47,6 +49,46 @@ public class CloudEventsConfiguration
     public Dictionary<string, Type[]> TypeMappings { get; }
 
     /// <summary>
+    /// Names of CloudEvents attributes that carry the NServiceBus message type, for producers that cannot put the type in
+    /// the <c>type</c> attribute. The handlers try the names in the order given and take the first one the CloudEvent
+    /// carries with a non-blank value. That value is written to <c>NServiceBus.EnclosedMessageTypes</c> instead of the
+    /// <see cref="TypeMappings"/> result. When no name yields a value, the <c>type</c> attribute and
+    /// <see cref="TypeMappings"/> decide. Write each name without the binding prefix: each content mode looks it up where
+    /// its binding puts extension attributes. Names are matched case-insensitively, and a value is written verbatim, so it
+    /// must name a type the endpoint can resolve. The names are read when the endpoint starts, so later changes have no
+    /// effect. The default is an empty array, which disables the lookup.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">The assigned array is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException">
+    /// An entry is empty or consists only of white space, or two entries name the same attribute under case-insensitive
+    /// matching.
+    /// </exception>
+    public string[] MessageTypeAttributes
+    {
+        get => field;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value, nameof(MessageTypeAttributes));
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var name in value)
+            {
+                ArgumentException.ThrowIfNullOrWhiteSpace(name, nameof(MessageTypeAttributes));
+
+                if (!seen.Add(name))
+                {
+                    throw new ArgumentException(
+                        $"'{name}' names the same attribute as an earlier entry. Remove the duplicate.",
+                        nameof(MessageTypeAttributes));
+                }
+            }
+
+            field = value;
+        }
+    }
+
+    /// <summary>
     /// The envelope unwrappers to use to handle incoming message envelops.
     /// </summary>
     public EnvelopeUnwrappers EnvelopeUnwrappers { get; }
@@ -61,4 +103,8 @@ public class CloudEventsConfiguration
 
     internal string GetEnclosedMessageTypes(string cloudEventType) =>
         enclosedMessageTypes.GetValueOrDefault(cloudEventType, cloudEventType);
+
+    // A null value means the CloudEvent carried no usable type, so the mapping decides.
+    internal string GetEnclosedMessageTypes(string cloudEventType, string? messageTypeAttribute) =>
+        messageTypeAttribute ?? GetEnclosedMessageTypes(cloudEventType);
 }

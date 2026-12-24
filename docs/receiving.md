@@ -37,7 +37,7 @@ All three handlers start from a copy of the transport headers and then set these
 |---|---|---|
 | [`id`][ce-id] | `NServiceBus.MessageId` | |
 | [`source`][ce-source] | `NServiceBus.ReplyToAddress` | Replies are not supported; see [below](#replies) |
-| [`type`][ce-type] | `NServiceBus.EnclosedMessageTypes` | Mapped through `TypeMappings`; see [Type mapping](#type-mapping) |
+| [`type`][ce-type] | `NServiceBus.EnclosedMessageTypes` | Mapped through `TypeMappings`, unless one of `MessageTypeAttributes` names an attribute the event carries; see [Type mapping](#type-mapping) |
 | [`time`][ce-time] | `NServiceBus.TimeSent` | Converted to the NServiceBus wire format; skipped when missing, empty, or `null` |
 | [`datacontenttype`][ce-datacontenttype] | `NServiceBus.ContentType` | Structured mode reads the `datacontenttype` envelope property and defaults to `application/json` when missing, which replaces `application/cloudevents+json`. Binary modes read the transport `Content-Type` header; see [below](#content-type-in-binary-modes) |
 
@@ -70,6 +70,24 @@ Core then deserializes the body with the serializer selected from `NServiceBus.C
 The handlers write the mapped types to `NServiceBus.EnclosedMessageTypes` in the format Core writes when it sends a message: assembly-qualified names separated by `;`. They replace any value already in the header, such as one a transport set from a native type property. With dynamic type loading enabled, which is the default, Core loads these types by name even when nothing registered them. With dynamic type loading disabled, or in strict registered-only mode, Core resolves only registered types, so `CloudEventsFeature` also registers the mapped types. [The NServiceBus.EnclosedMessageTypes header](https://github.com/Particular/NServiceBus/blob/master/docs/enclosed-message-types.md) describes the format and how Core resolves it, and [#156](https://github.com/Particular/NServiceBus.Envelope.CloudEvents/pull/156) records both choices.
 
 The handlers write only the mapped types, not their base types and interfaces. Core still invokes message handlers for base types and interfaces, because it finds them from the resolved type.
+
+### Message type from an extension attribute
+
+`CloudEventsConfiguration.MessageTypeAttributes` names the [CloudEvents extension attributes][ce-extensions] that carry the message type, for producers that cannot put a .NET type name in `type`. [#193](https://github.com/Particular/NServiceBus.Envelope.CloudEvents/issues/193) records the request that prompted it.
+
+The configured attributes win over `TypeMappings`. The handlers try the names in the order given and take the first one the event carries with a value that is not blank. That value goes to `NServiceBus.EnclosedMessageTypes` and `TypeMappings` is not consulted. When no name yields a value, the `type` attribute and `TypeMappings` decide, as they do when the setting is not configured. Recognition is unchanged: a message is taken as a CloudEvent by its content type and required attributes, not by the configured names.
+
+Write each name without the binding prefix. Each content mode looks a name up where its binding puts extension attributes:
+
+| Content mode | Where the name is read |
+|---|---|
+| JSON structured | A top-level envelope property with that name |
+| HTTP binary | A `ce-<name>` header |
+| AMQP binary | A `cloudEvents:<name>` or `cloudEvents_<name>` application property |
+
+Names are matched case-insensitively. The value is written verbatim, so it must name types the endpoint can resolve. The format and resolution rules that apply to a `TypeMappings` result apply to it, including several assembly-qualified names separated by `;`. A value that names nothing the endpoint can resolve fails in Core's type resolution instead of falling back to `TypeMappings`.
+
+The same names serve every content mode; an endpoint cannot read a different attribute per binding. `CloudEventsFeature` reads the setting during endpoint setup, so later changes have no effect. Assigning `null` throws `ArgumentNullException`. An entry that is empty or whitespace-only throws `ArgumentException`, and so does an entry that repeats an earlier one under case-insensitive matching, because the earlier entry would shadow it. The default is an empty array, which disables the lookup.
 
 ## What the rest of the endpoint sees
 
