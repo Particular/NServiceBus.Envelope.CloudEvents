@@ -192,6 +192,65 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
         });
     }
 
+    [Test]
+    [TestCase("Content-Type")]
+    [TestCase("content-type")]
+    [TestCase("CONTENT-TYPE")]
+    public void Should_map_the_content_type_header_to_the_nservicebus_content_type(string headerName)
+    {
+        NativeHeaders[headerName] = "application/vnd.example+json";
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.ContentType], Is.EqualTo("application/vnd.example+json"));
+    }
+
+    [Test]
+    public void Should_not_set_content_type_when_no_content_type_header_is_present()
+    {
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers.ContainsKey(Headers.ContentType), Is.False);
+    }
+
+    [Test]
+    [TestCase("")]
+    [TestCase("   ")]
+    [TestCase(null)]
+    public void Should_ignore_an_empty_content_type_header(string? value)
+    {
+        NativeHeaders["Content-Type"] = value;
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers.ContainsKey(Headers.ContentType), Is.False);
+    }
+
+    [Test]
+    public void Should_keep_content_type_parameters_and_the_original_header()
+    {
+        NativeHeaders["content-type"] = "application/vnd.example+json; charset=utf-8";
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(actual.Headers[Headers.ContentType], Is.EqualTo("application/vnd.example+json; charset=utf-8"));
+            Assert.That(actual.Headers["content-type"], Is.EqualTo("application/vnd.example+json; charset=utf-8"));
+        });
+    }
+
+    [Test]
+    public void Should_replace_the_content_type_the_transport_set()
+    {
+        NativeHeaders[Headers.ContentType] = "application/json";
+        NativeHeaders["Content-Type"] = "application/vnd.example+xml";
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.ContentType], Is.EqualTo("application/vnd.example+xml"));
+    }
+
     (Dictionary<string, string> headers, ReadOnlyMemory<byte> body)? RunEnvelopHandlerTest()
     {
         var bodyWriter = new ArrayBufferWriter<byte>();

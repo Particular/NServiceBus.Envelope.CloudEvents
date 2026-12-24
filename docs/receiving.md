@@ -12,18 +12,22 @@ The default order is JSON structured, HTTP binary, AMQP binary ([`EnvelopeUnwrap
 
 | Handler | Recognizes a message when | Invalid CloudEvent |
 |---|---|---|
-| [JSON structured][ce-json], strict (default) | `Content-Type` equals or contains `application/cloudevents+json` | Throws when the body is not a JSON object, or when `id`, `source`, `type`, or both `data` and `data_base64` are missing |
-| JSON structured, permissive | The transport headers do not contain `NServiceBus.MessageIntent`, and the body parses as a JSON object with a `type` property | Returns `null`, so the next handler is tried |
+| [JSON structured][ce-json], strict (default) | Any header in the configured content type header list contains `application/cloudevents+json`. The header name and the value are matched case-insensitively. | Throws when the body is not a JSON object, or when `id`, `source`, `type`, or both `data` and `data_base64` are missing |
+| JSON structured, permissive | The configured `ShouldUnwrapInPermissiveMode` predicate accepts the transport headers, and the body parses as a JSON object with a `type` property | Returns `null`, so the next handler is tried |
 | [HTTP binary][ce-http-binary] | Headers `ce-id`, `ce-source`, and `ce-type` are present, case insensitive | Recognition fails and the handler returns `null` |
-| [AMQP binary][ce-amqp-binary] | Headers `cloudEvents:id`, `cloudEvents:source`, and `cloudEvents:type` are present, case insensitive | Recognition fails and the handler returns `null` |
+| [AMQP binary][ce-amqp-binary] | `id`, `source`, and `type` are present under the `cloudEvents:` or `cloudEvents_` prefix, case insensitive | Recognition fails and the handler returns `null` |
 
 A handler that has recognized a message can still throw, for example when `time` is not a valid timestamp. Core then tries the next handler, as described above.
 
 No handler requires [`specversion`][ce-specversion] to be `1.0`. A missing or different value is logged and counted in a metric.
 
-Permissive mode recognizes a CloudEvent from the body alone, so a regular NServiceBus JSON message with a top-level `type` property matches on the body. Before it parses the body, the permissive handler returns `null` when the transport headers contain `NServiceBus.MessageIntent`, which [NServiceBus documents](https://github.com/Particular/NServiceBus/blob/master/docs/envelope-handlers.md#recognizing-messages-that-nservicebus-sent) as the signal for messages that NServiceBus sent. [Skip regular NServiceBus messages in permissive mode](decisions/2026-12-18-skip-regular-nservicebus-messages-in-permissive-mode.md) records the decision and the alternatives. Strict mode does not run the check; its `Content-Type` gate names the format.
+Permissive mode recognizes a CloudEvent from the body alone, so a regular NServiceBus JSON message with a top-level `type` property matches on the body. Before it parses the body, the permissive handler runs the `ShouldUnwrapInPermissiveMode` predicate over the transport headers and returns `null` when the predicate returns `false`. The default predicate returns `false` when the headers contain `NServiceBus.MessageIntent`, which [NServiceBus documents](https://github.com/Particular/NServiceBus/blob/master/docs/envelope-handlers.md#recognizing-messages-that-nservicebus-sent) as the signal for messages that NServiceBus sent. [Skip regular NServiceBus messages in permissive mode](decisions/2026-12-18-skip-regular-nservicebus-messages-in-permissive-mode.md) records the decision and the alternatives. Strict mode does not run the predicate; its content type header gate names the format.
 
-AMQP binary accepts only the `cloudEvents:` prefix, which is the [prefix in CloudEvents 1.0.2][ce-amqp-properties]. The [draft on the specification `main` branch][ce-amqp-properties-main] also allows `cloudEvents_`.
+AMQP binary accepts the `cloudEvents:` prefix from [CloudEvents 1.0.2][ce-amqp-properties] and the `cloudEvents_` prefix that the [draft on the specification `main` branch][ce-amqp-properties-main] adds. Each attribute is looked up under both prefixes, so a message that mixes them is recognized. The prefixes are tried in that order, so when the same attribute is present under both, the `cloudEvents:` value wins.
+
+Strict mode reads the content type from the headers listed in `CloudEventJsonStructuredEnvelopeUnwrapper.ContentTypeHeaders`, which defaults to `NServiceBus.ContentType`, `Content-Type`, and `ContentType`. A header matches when its name equals one in the list and its value contains `application/cloudevents+json`, both compared case-insensitively. Replace or extend the list when the content type arrives under a name the defaults do not cover. Assigning `null` throws `ArgumentNullException`. `CloudEventsFeature` copies the list into a case-insensitive set during endpoint setup, so later changes have no effect.
+
+`CloudEventJsonStructuredEnvelopeUnwrapper.ShouldUnwrapInPermissiveMode` is the permissive predicate, a `Func<IReadOnlyDictionary<string, string>, bool>` that reads the transport headers. Assigning `null` throws `ArgumentNullException`. Replace it to skip on a different signal. The predicate gets a read-only view of the transport headers, so it cannot add or change a header. To keep the default check and add one, read the current predicate before replacing it. A predicate that returns `true` for every message makes the handler parse every body, so regular NServiceBus messages reach the CloudEvent path and the false matches the default avoids come back. `CloudEventsFeature` copies the predicate during endpoint setup, like the rest of the configuration.
 
 ## Header mapping
 
@@ -35,19 +39,27 @@ All three handlers start from a copy of the transport headers and then set these
 | [`source`][ce-source] | `NServiceBus.ReplyToAddress` | Replies are not supported; see [below](#replies) |
 | [`type`][ce-type] | `NServiceBus.EnclosedMessageTypes` | Mapped through `TypeMappings`; see [Type mapping](#type-mapping) |
 | [`time`][ce-time] | `NServiceBus.TimeSent` | Converted to the NServiceBus wire format; skipped when missing, empty, or `null` |
-| [`datacontenttype`][ce-datacontenttype] | `NServiceBus.ContentType` | Structured mode only. Defaults to `application/json` when missing, which replaces `application/cloudevents+json` |
+| [`datacontenttype`][ce-datacontenttype] | `NServiceBus.ContentType` | Structured mode reads the `datacontenttype` envelope property and defaults to `application/json` when missing, which replaces `application/cloudevents+json`. Binary modes read the transport `Content-Type` header; see [below](#content-type-in-binary-modes) |
 
-The structured handler also copies every attribute, including [extension attributes][ce-extensions] and the attributes in the table, to a header named after the attribute in lowercase. It skips `data`, `data_base64`, and attributes whose value is `null`. Object and array values are copied as JSON text. The binary handlers keep the `ce-` and `cloudEvents:` headers as they arrived.
+The structured handler also copies every attribute, including [extension attributes][ce-extensions] and the attributes in the table, to a header named after the attribute in lowercase. It skips `data`, `data_base64`, and attributes whose value is `null`. Values that are not strings, such as objects, arrays, numbers, and booleans, are copied as JSON text. The binary handlers keep the `ce-` and `cloudEvents:` or `cloudEvents_` headers as they arrived.
 
 Core reads the message ID from the unwrapped headers. Outbox deduplication therefore uses the CloudEvent `id` alone. The CloudEvents specification makes only `source` plus `id` unique, so two producers that reuse an `id` are treated as duplicates.
+
+### Content type in binary modes
+
+In binary content mode the data content type arrives in the protocol's `Content-Type` header, which the [HTTP][ce-http-binary] and [AMQP][ce-amqp-binary] bindings map to `datacontenttype`. Both binary handlers copy `Content-Type`, matched case-insensitively, to `NServiceBus.ContentType`, and skip it when the header is absent, empty, or only whitespace. The copied value replaces one the transport already set on `NServiceBus.ContentType`. The original `Content-Type` header stays in the unwrapped headers as it arrived.
+
+Core selects the serializer from `NServiceBus.ContentType`, so the copied value decides how the body is deserialized. The header name is fixed: unlike strict JSON structured mode, binary modes do not read `CloudEventJsonStructuredEnvelopeUnwrapper.ContentTypeHeaders`.
 
 ## Body extraction
 
 The binary handlers pass the body through unchanged. The structured handler writes the body from [`data` or `data_base64`][ce-json-data]:
 
 - the decoded `data_base64` value, when present;
-- the `data` string as UTF-8 text, when `datacontenttype` is present and does not end with `json`;
-- the raw JSON of `data` otherwise.
+- the `data` string as UTF-8 text, when `datacontenttype` is present and does not declare JSON;
+- the raw JSON of `data` otherwise, which for a string value is the quoted token as the envelope carried it.
+
+As the [JSON event format][ce-json-data] defines, `datacontenttype` declares JSON when its media type, stripped of parameters, has a subtype of `json` or a subtype that ends with `+json`, for example `application/json; charset=utf-8` or `application/vnd.example+json`. The comparison ignores case, because media types are case-insensitive.
 
 Core then deserializes the body with the serializer selected from `NServiceBus.ContentType`, like any other message.
 
@@ -79,7 +91,7 @@ The package records three counters, tagged with the endpoint name and the envelo
 - `nservicebus.envelope.cloud_events.received.invalid_message`
 - `nservicebus.envelope.cloud_events.received.unexpected_version`
 
-The permissive JSON structured handler records an unwrapping attempt only for messages it takes as CloudEvent candidates. A message it rejects on the `NServiceBus.MessageIntent` header records nothing.
+The permissive JSON structured handler records an unwrapping attempt only for messages it takes as CloudEvent candidates. A message the `ShouldUnwrapInPermissiveMode` predicate rejects records nothing.
 
 Core records its own envelope unwrapping metric for every handler invocation. The [CloudEvents documentation](https://docs.particular.net/nservicebus/cloudevents#metrics-and-logging) lists which signals each handler emits.
 

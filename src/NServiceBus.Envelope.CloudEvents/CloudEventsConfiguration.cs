@@ -7,6 +7,9 @@ using System.Collections.Frozen;
 /// </summary>
 public class CloudEventsConfiguration
 {
+    static readonly IReadOnlySet<string> DefaultContentTypeHeaders =
+        CloudEventJsonStructuredEnvelopeUnwrapper.DefaultContentTypeHeaders.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
     readonly FrozenDictionary<string, string> enclosedMessageTypes = FrozenDictionary<string, string>.Empty;
 
     /// <summary>
@@ -30,7 +33,12 @@ public class CloudEventsConfiguration
             kvp => kvp.Key,
             kvp => string.Join(';', kvp.Value.Select(t => t.AssemblyQualifiedName)),
             StringComparer.OrdinalIgnoreCase);
-        IsStrictJsonStructuredHandling = EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>()?.EnvelopeHandlingMode == JsonStructureEnvelopeHandlingMode.Strict;
+        var jsonStructured = EnvelopeUnwrappers.Find<CloudEventJsonStructuredEnvelopeUnwrapper>();
+        IsStrictJsonStructuredHandling = jsonStructured?.EnvelopeHandlingMode == JsonStructureEnvelopeHandlingMode.Strict;
+        ContentTypeHeaders = jsonStructured?.ContentTypeHeaders.ToFrozenSet(StringComparer.OrdinalIgnoreCase)
+            ?? DefaultContentTypeHeaders;
+        ShouldUnwrapInPermissiveMode = jsonStructured?.ShouldUnwrapInPermissiveMode
+            ?? CloudEventJsonStructuredEnvelopeUnwrapper.DefaultShouldUnwrapInPermissiveMode;
     }
 
     /// <summary>
@@ -44,6 +52,10 @@ public class CloudEventsConfiguration
     public EnvelopeUnwrappers EnvelopeUnwrappers { get; }
 
     internal bool IsStrictJsonStructuredHandling { get; }
+
+    internal IReadOnlySet<string> ContentTypeHeaders { get; } = DefaultContentTypeHeaders;
+
+    internal Func<IReadOnlyDictionary<string, string>, bool> ShouldUnwrapInPermissiveMode { get; } = CloudEventJsonStructuredEnvelopeUnwrapper.DefaultShouldUnwrapInPermissiveMode;
 
     internal CloudEventsConfiguration Clone() => new(this);
 

@@ -1,6 +1,7 @@
 namespace NServiceBus.Envelope.CloudEvents;
 
 using System.Buffers;
+using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
@@ -18,7 +19,6 @@ static class CloudEventJsonStructuredConstants
     internal const string SourceProperty = "source";
     internal const string TimeProperty = "time";
     internal const string VersionProperty = "specversion";
-    internal const string JsonSuffix = "json";
     internal const string SupportedVersion = "1.0";
     internal const string SupportedContentType = "application/cloudevents+json";
     internal const string JsonContentType = "application/json";
@@ -31,10 +31,11 @@ class CloudEventPropertyValue
 {
     public JsonValueKind ValueKind { get; init; }
     public string? StringValue { get; init; }
-    public ReadOnlyMemory<byte> RawJsonBytes { get; init; }
+    public int RawStart { get; init; }
+    public int RawLength { get; init; }
 
     public string GetString() => StringValue ?? throw new InvalidOperationException("Value is not a string");
-    public string GetRawText() => Encoding.UTF8.GetString(RawJsonBytes.Span);
+    public string GetRawText(ReadOnlySpan<byte> json) => Encoding.UTF8.GetString(json.Slice(RawStart, RawLength));
 }
 
 class CloudEventProperties
@@ -60,16 +61,16 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
     public Dictionary<string, string>? UnwrapEnvelope(string nativeMessageId, IDictionary<string, string> incomingHeaders, ReadOnlySpan<byte> incomingBody, ContextBag extensions, IBufferWriter<byte> bodyWriter)
     {
         CloudEventProperties? receivedCloudEvent = config.IsStrictJsonStructuredHandling
-            ? StrictHandler.DeserializeOrThrow(nativeMessageId, incomingHeaders, incomingBody, metrics)
-            : PermissiveHandler.DeserializeOrThrow(nativeMessageId, incomingHeaders, incomingBody, metrics);
+            ? StrictHandler.DeserializeOrThrow(nativeMessageId, incomingHeaders, incomingBody, config.ContentTypeHeaders, metrics)
+            : PermissiveHandler.DeserializeOrThrow(nativeMessageId, incomingHeaders, incomingBody, config.ShouldUnwrapInPermissiveMode, metrics);
 
         if (receivedCloudEvent == null)
         {
             return null;
         }
 
-        ExtractBody(nativeMessageId, receivedCloudEvent, bodyWriter);
-        return ExtractHeaders(nativeMessageId, incomingHeaders, receivedCloudEvent);
+        ExtractBody(nativeMessageId, receivedCloudEvent, incomingBody, bodyWriter);
+        return ExtractHeaders(nativeMessageId, incomingHeaders, receivedCloudEvent, incomingBody);
     }
 
     static CloudEventProperties? ParseCloudEventJson(ReadOnlySpan<byte> json)
@@ -110,7 +111,8 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
             {
                 JsonTokenType.String => JsonValueKind.String,
                 JsonTokenType.Number => JsonValueKind.Number,
-                JsonTokenType.True or JsonTokenType.False => JsonValueKind.True,
+                JsonTokenType.True => JsonValueKind.True,
+                JsonTokenType.False => JsonValueKind.False,
                 JsonTokenType.Null => JsonValueKind.Null,
                 JsonTokenType.StartObject => JsonValueKind.Object,
                 JsonTokenType.StartArray => JsonValueKind.Array,
@@ -124,12 +126,8 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
 
             CloudEventPropertyValue value = valueKind switch
             {
-                JsonValueKind.String => new CloudEventPropertyValue
-                {
-                    ValueKind = JsonValueKind.String,
-                    StringValue = reader.GetString()
-                },
-                JsonValueKind.Object or JsonValueKind.Array => CaptureComplexValue(ref reader, json, valueKind),
+                JsonValueKind.String => CaptureStringValue(ref reader),
+                JsonValueKind.Object or JsonValueKind.Array => CaptureComplexValue(ref reader, valueKind),
                 JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null or JsonValueKind.Undefined => CapturePrimitiveValue(ref reader, valueKind),
                 _ => CapturePrimitiveValue(ref reader, valueKind)
             };
@@ -140,7 +138,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
         return properties;
     }
 
-    static CloudEventPropertyValue CaptureComplexValue(ref Utf8JsonReader reader, ReadOnlySpan<byte> json, JsonValueKind valueKind)
+    static CloudEventPropertyValue CaptureComplexValue(ref Utf8JsonReader reader, JsonValueKind valueKind)
     {
         // Capture the raw JSON for complex types
         var startPosition = reader.TokenStartIndex;
@@ -151,30 +149,47 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
         {
         }
 
-        var length = (int)(reader.TokenStartIndex + reader.ValueSpan.Length - startPosition);
-        var rawJson = json.Slice((int)startPosition, length);
-
         return new CloudEventPropertyValue
         {
             ValueKind = valueKind,
-            RawJsonBytes = rawJson.ToArray()
+            RawStart = (int)startPosition,
+            RawLength = (int)(reader.TokenStartIndex + reader.ValueSpan.Length - startPosition)
+        };
+    }
+
+    // Utf8JsonReader.ValueSpan excludes the surrounding quotes of a string token, so the length adds them back to keep
+    // the raw token valid JSON with the source's own escaping.
+    static CloudEventPropertyValue CaptureStringValue(ref Utf8JsonReader reader)
+    {
+        return new CloudEventPropertyValue
+        {
+            ValueKind = JsonValueKind.String,
+            StringValue = reader.GetString(),
+            RawStart = (int)reader.TokenStartIndex,
+            RawLength = reader.ValueSpan.Length + 2
         };
     }
 
     static CloudEventPropertyValue CapturePrimitiveValue(ref Utf8JsonReader reader, JsonValueKind valueKind)
     {
-        // For primitive types, capture as both string and raw JSON
-        var rawJson = reader.ValueSpan;
         return new CloudEventPropertyValue
         {
             ValueKind = valueKind,
-            StringValue = valueKind == JsonValueKind.Number ? reader.GetDouble().ToString() : reader.GetString(),
-            RawJsonBytes = rawJson.ToArray()
+            StringValue = valueKind switch
+            {
+                JsonValueKind.Number => reader.GetDouble().ToString(),
+                JsonValueKind.True => "true",
+                JsonValueKind.False => "false",
+                JsonValueKind.Undefined or JsonValueKind.Object or JsonValueKind.Array or JsonValueKind.String or JsonValueKind.Null => reader.GetString(),
+                _ => reader.GetString()
+            },
+            RawStart = (int)reader.TokenStartIndex,
+            RawLength = reader.ValueSpan.Length
         };
     }
 
     Dictionary<string, string> ExtractHeaders(string nativeMessageId, IDictionary<string, string> existingHeaders,
-        CloudEventProperties receivedCloudEvent)
+        CloudEventProperties receivedCloudEvent, ReadOnlySpan<byte> json)
     {
         var headersCopy = existingHeaders.ToDictionary(k => k.Key, k => k.Value);
 
@@ -191,7 +206,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
 
             headersCopy[kvp.Key] = kvp.Value.ValueKind == JsonValueKind.String
                 ? kvp.Value.GetString()
-                : kvp.Value.GetRawText();
+                : kvp.Value.GetRawText(json);
 
             if (Log.IsDebugEnabled)
             {
@@ -266,7 +281,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
         return config.GetEnclosedMessageTypes(cloudEventType);
     }
 
-    static void ExtractBody(string nativeMessageId, CloudEventProperties receivedCloudEvent, IBufferWriter<byte> bodyWriter)
+    static void ExtractBody(string nativeMessageId, CloudEventProperties receivedCloudEvent, ReadOnlySpan<byte> json, IBufferWriter<byte> bodyWriter)
     {
         if (TryGetHeader(receivedCloudEvent, CloudEventJsonStructuredConstants.DataBase64Property, out var base64Body))
         {
@@ -287,7 +302,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
             }
 
             if (receivedCloudEvent.TryGetValue(CloudEventJsonStructuredConstants.DataContentTypeProperty,
-                    out var property) && !property.GetString().EndsWith(CloudEventJsonStructuredConstants.JsonSuffix))
+                    out var property) && !IsJsonMediaType(property.GetString()))
             {
                 if (Log.IsDebugEnabled)
                 {
@@ -304,7 +319,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
             }
             if (data.ValueKind is not JsonValueKind.Undefined and not JsonValueKind.Null)
             {
-                bodyWriter.Write(data.RawJsonBytes.Span);
+                bodyWriter.Write(json.Slice(data.RawStart, data.RawLength));
                 return;
             }
         }
@@ -313,6 +328,26 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
         {
             Log.DebugFormat("Empty inner body for message {0}", nativeMessageId);
         }
+    }
+
+    // A media type declares JSON when, stripped of its parameters, its subtype is "json" or ends with "+json", per
+    // https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md#31-handling-of-data
+    static bool IsJsonMediaType(string dataContentType)
+    {
+        var mediaType = dataContentType.AsSpan();
+        var parametersStart = mediaType.IndexOf(';');
+
+        if (parametersStart >= 0)
+        {
+            mediaType = mediaType[..parametersStart];
+        }
+
+        mediaType = mediaType.Trim();
+        var subtypeSeparator = mediaType.IndexOf('/');
+        var subtype = subtypeSeparator >= 0 ? mediaType[(subtypeSeparator + 1)..] : mediaType;
+
+        return subtype.Equals("json", StringComparison.OrdinalIgnoreCase)
+               || subtype.EndsWith("+json", StringComparison.OrdinalIgnoreCase);
     }
 
     static bool TryGetHeader(CloudEventProperties receivedCloudEvent, string header, [MaybeNullWhen(false)] out string result)
@@ -339,9 +374,9 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
 
         internal static CloudEventProperties? DeserializeOrThrow(string nativeMessageId,
             IDictionary<string, string> incomingHeaders,
-            ReadOnlySpan<byte> body, CloudEventsMetrics metrics)
+            ReadOnlySpan<byte> body, IReadOnlySet<string> contentTypeHeaders, CloudEventsMetrics metrics)
         {
-            if (!HasCorrectContentTypeHeader(incomingHeaders))
+            if (!HasCorrectContentTypeHeader(incomingHeaders, contentTypeHeaders))
             {
                 if (Log.IsDebugEnabled)
                 {
@@ -390,9 +425,19 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
             return receivedCloudEvent;
         }
 
-        static bool HasCorrectContentTypeHeader(IDictionary<string, string> incomingHeaders) =>
-            incomingHeaders.TryGetValue(Headers.ContentType, out var value) &&
-            (value == CloudEventJsonStructuredConstants.SupportedContentType || value.Contains(CloudEventJsonStructuredConstants.SupportedContentType));
+        static bool HasCorrectContentTypeHeader(IDictionary<string, string> incomingHeaders, IReadOnlySet<string> contentTypeHeaders)
+        {
+            foreach (var header in incomingHeaders)
+            {
+                if (contentTypeHeaders.Contains(header.Key)
+                    && header.Value?.Contains(CloudEventJsonStructuredConstants.SupportedContentType, StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         static void ThrowIfInvalidCloudEventAndRecordMetrics(string nativeMessageId,
             CloudEventProperties receivedCloudEvent, CloudEventsMetrics metrics)
@@ -461,13 +506,15 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
     {
         internal static CloudEventProperties? DeserializeOrThrow(string nativeMessageId,
             IDictionary<string, string> incomingHeaders,
-            ReadOnlySpan<byte> body, CloudEventsMetrics metrics)
+            ReadOnlySpan<byte> body, Func<IReadOnlyDictionary<string, string>, bool> shouldUnwrap, CloudEventsMetrics metrics)
         {
-            if (incomingHeaders.ContainsKey(Headers.MessageIntent))
+            var readOnlyHeaders = incomingHeaders as IReadOnlyDictionary<string, string> ?? new ReadOnlyDictionary<string, string>(incomingHeaders);
+
+            if (!shouldUnwrap(readOnlyHeaders))
             {
                 if (Log.IsDebugEnabled)
                 {
-                    Log.DebugFormat("Message {0} has the {1} header and won't be unwrapped as a CloudEvent", nativeMessageId, Headers.MessageIntent);
+                    Log.DebugFormat("Message {0} was rejected by the configured {1} predicate and won't be unwrapped as a CloudEvent", nativeMessageId, nameof(CloudEventJsonStructuredEnvelopeUnwrapper.ShouldUnwrapInPermissiveMode));
                 }
 
                 return null;
