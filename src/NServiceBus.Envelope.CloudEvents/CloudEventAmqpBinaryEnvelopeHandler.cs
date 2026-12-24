@@ -111,7 +111,21 @@ class CloudEventAmqpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
     string ExtractType(IDictionary<string, string> existingHeaders)
     {
         var cloudEventType = ExtractHeader(existingHeaders, CloudEventAmqpBinaryConstants.TypeAttribute);
-        return config.GetEnclosedMessageTypes(cloudEventType);
+        return config.GetEnclosedMessageTypes(cloudEventType, TryGetMessageTypeAttribute(existingHeaders));
+    }
+
+    string? TryGetMessageTypeAttribute(IDictionary<string, string> headers)
+    {
+        foreach (var attribute in config.MessageTypeAttributes)
+        {
+            if (TryGetCloudEventHeader(headers, attribute, out var value)
+                && !string.IsNullOrWhiteSpace(value))
+            {
+                return value;
+            }
+        }
+
+        return null;
     }
 
     static string ExtractSource(IDictionary<string, string> existingHeaders) => ExtractHeader(existingHeaders, CloudEventAmqpBinaryConstants.SourceAttribute);
