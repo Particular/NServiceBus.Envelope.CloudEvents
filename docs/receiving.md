@@ -12,8 +12,8 @@ The default order is JSON structured, HTTP binary, AMQP binary ([`EnvelopeUnwrap
 
 | Handler | Recognizes a message when | Invalid CloudEvent |
 |---|---|---|
-| [JSON structured][ce-json], strict (default) | Any header in the configured content type header list contains `application/cloudevents+json`. The header name and the value are matched case-insensitively. | Throws when the body is not a JSON object, or when `id`, `source`, `type`, or both `data` and `data_base64` are missing |
-| JSON structured, permissive | The configured `ShouldUnwrapInPermissiveMode` predicate accepts the transport headers, and the body parses as a JSON object with a `type` property | Returns `null`, so the next handler is tried |
+| [JSON structured][ce-json], strict (default) | Any header in the configured content type header list contains `application/cloudevents+json`. The header name and the value are matched case-insensitively. | Throws when the body is not a JSON object, when `id`, `source`, `type`, or both `data` and `data_base64` are missing, or when `datacontenttype` is not a string or `null` |
+| JSON structured, permissive | The configured `ShouldUnwrapInPermissiveMode` predicate accepts the transport headers, and the body parses as a JSON object with a `type` property | Returns `null`, so the next handler is tried. This includes a `datacontenttype` that is not a string or `null` |
 | [HTTP binary][ce-http-binary] | Headers `ce-id`, `ce-source`, and `ce-type` are present, case insensitive | Recognition fails and the handler returns `null` |
 | [AMQP binary][ce-amqp-binary] | `id`, `source`, and `type` are present under the `cloudEvents:` or `cloudEvents_` prefix, case insensitive | Recognition fails and the handler returns `null` |
 
@@ -58,6 +58,8 @@ The binary handlers pass the body through unchanged. The structured handler writ
 - the decoded `data_base64` value, when present;
 - the `data` string as UTF-8 text, when `datacontenttype` is present and does not declare JSON;
 - the raw JSON of `data` otherwise, which for a string value is the quoted token as the envelope carried it.
+
+A `null` `datacontenttype` counts as missing.
 
 As the [JSON event format][ce-json-data] defines, `datacontenttype` declares JSON when its media type, stripped of parameters, has a subtype of `json` or a subtype that ends with `+json`, for example `application/json; charset=utf-8` or `application/vnd.example+json`. The comparison ignores case, because media types are case-insensitive.
 

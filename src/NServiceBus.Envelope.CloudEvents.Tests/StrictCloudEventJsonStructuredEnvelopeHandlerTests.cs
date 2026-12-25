@@ -433,6 +433,44 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    [TestCaseSource(nameof(NonStringValues))]
+    public void Should_throw_when_datacontenttype_is_not_a_string(object dataContentType)
+    {
+        Payload["datacontenttype"] = dataContentType;
+        Payload["data"] = new Dictionary<string, string> { ["property"] = "value" };
+
+        Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
+        Assert.That(InvalidMessageCounter.GetMeasurementSnapshot().Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Should_treat_null_datacontenttype_as_missing()
+    {
+        var cloudEventBody = new Dictionary<string, string>
+        {
+            ["property"] = "value"
+        };
+        Payload["datacontenttype"] = null;
+        Payload["data"] = cloudEventBody;
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(actual.Headers[Headers.ContentType], Is.EqualTo("application/json"));
+            Assert.That(actual.Body.Span.SequenceEqual(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(cloudEventBody))));
+        });
+    }
+
+    static readonly object[] NonStringValues =
+    [
+        new Dictionary<string, string> { ["property"] = "value" },
+        new[] { "value" },
+        1,
+        true
+    ];
+
+    [Test]
     public void Should_return_null_for_wrong_content_type()
     {
         NativeHeaders = new Dictionary<string, string>
