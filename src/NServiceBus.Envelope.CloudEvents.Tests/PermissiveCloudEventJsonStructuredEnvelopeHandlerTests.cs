@@ -566,13 +566,21 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
-    public void Should_not_fail_when_data_properties_are_missing()
+    public void Should_return_null_when_data_properties_are_missing()
     {
         Payload.Remove("data");
         Payload.Remove("data_base64");
-        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
 
-        AssertTypicalFields(actual);
+        Assert.That(RunEnvelopHandlerTest(), Is.Null);
+    }
+
+    [Test]
+    public void Should_return_null_when_data_is_missing_and_data_base64_is_null()
+    {
+        Payload.Remove("data");
+        Payload["data_base64"] = null;
+
+        Assert.That(RunEnvelopHandlerTest(), Is.Null);
     }
 
     [Test]

@@ -501,6 +501,15 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_throw_when_data_is_missing_and_data_base64_is_null()
+    {
+        Payload.Remove("data");
+        Payload["data_base64"] = null;
+
+        Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
+    }
+
+    [Test]
     public void Should_throw_when_data_and_datacontenttype_are_null()
     {
         Payload["datacontenttype"] = null;
