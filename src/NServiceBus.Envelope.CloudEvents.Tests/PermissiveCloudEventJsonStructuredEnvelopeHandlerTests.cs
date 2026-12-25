@@ -460,6 +460,16 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    [TestCaseSource(nameof(NonStringValues))]
+    public void Should_return_null_when_data_is_not_a_string_and_datacontenttype_is_not_json(object data)
+    {
+        Payload["datacontenttype"] = "application/xml";
+        Payload["data"] = data;
+
+        Assert.That(RunEnvelopHandlerTest(), Is.Null);
+    }
+
+    [Test]
     public void Should_treat_null_datacontenttype_as_missing()
     {
         var cloudEventBody = new Dictionary<string, string>

@@ -350,9 +350,29 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
                || subtype.EndsWith("+json", StringComparison.OrdinalIgnoreCase);
     }
 
-    static bool HasNonStringDataContentType(CloudEventProperties receivedCloudEvent) =>
-        receivedCloudEvent.TryGetValue(CloudEventJsonStructuredConstants.DataContentTypeProperty, out var dataContentType)
-        && dataContentType.ValueKind is not JsonValueKind.String and not JsonValueKind.Null;
+    static string? FindInvalidDataContent(CloudEventProperties receivedCloudEvent)
+    {
+        if (!receivedCloudEvent.TryGetValue(CloudEventJsonStructuredConstants.DataContentTypeProperty, out var dataContentType)
+            || dataContentType.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (dataContentType.ValueKind != JsonValueKind.String)
+        {
+            return $"has a {CloudEventJsonStructuredConstants.DataContentTypeProperty} property that is not a string";
+        }
+
+        if (!TryGetHeader(receivedCloudEvent, CloudEventJsonStructuredConstants.DataBase64Property, out _)
+            && receivedCloudEvent.TryGetValue(CloudEventJsonStructuredConstants.DataProperty, out var data)
+            && data.ValueKind is not JsonValueKind.String and not JsonValueKind.Null
+            && !IsJsonMediaType(dataContentType.GetString()))
+        {
+            return $"has a {CloudEventJsonStructuredConstants.DataProperty} property that is not a string, and its {CloudEventJsonStructuredConstants.DataContentTypeProperty} does not declare JSON";
+        }
+
+        return null;
+    }
 
     static bool TryGetHeader(CloudEventProperties receivedCloudEvent, string header, [MaybeNullWhen(false)] out string result)
     {
@@ -470,14 +490,14 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
                 throw new NotSupportedException($"Message {nativeMessageId} lacks both {CloudEventJsonStructuredConstants.DataProperty} and {CloudEventJsonStructuredConstants.DataBase64Property} property");
             }
 
-            if (HasNonStringDataContentType(receivedCloudEvent))
+            if (FindInvalidDataContent(receivedCloudEvent) is { } invalidDataContent)
             {
                 if (Log.IsWarnEnabled)
                 {
-                    Log.WarnFormat("Message {0} has a {1} property that is not a string", nativeMessageId, CloudEventJsonStructuredConstants.DataContentTypeProperty);
+                    Log.WarnFormat("Message {0} {1}", nativeMessageId, invalidDataContent);
                 }
                 metrics.MessageInvalid(CloudEventsMetrics.CloudEventTypes.JSON_STRUCTURED_STRICT);
-                throw new NotSupportedException($"Message {nativeMessageId} has a {CloudEventJsonStructuredConstants.DataContentTypeProperty} property that is not a string");
+                throw new NotSupportedException($"Message {nativeMessageId} {invalidDataContent}");
             }
 
             if (Log.IsDebugEnabled)
@@ -569,11 +589,11 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
                 return null;
             }
 
-            if (HasNonStringDataContentType(receivedCloudEvent))
+            if (FindInvalidDataContent(receivedCloudEvent) is { } invalidDataContent)
             {
                 if (Log.IsDebugEnabled)
                 {
-                    Log.DebugFormat("Message {0} has a {1} property that is not a string", nativeMessageId, CloudEventJsonStructuredConstants.DataContentTypeProperty);
+                    Log.DebugFormat("Message {0} {1}", nativeMessageId, invalidDataContent);
                 }
                 return null;
             }

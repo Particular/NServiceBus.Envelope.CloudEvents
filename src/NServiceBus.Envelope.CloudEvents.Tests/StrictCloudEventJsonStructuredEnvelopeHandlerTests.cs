@@ -444,6 +444,17 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    [TestCaseSource(nameof(NonStringValues))]
+    public void Should_throw_when_data_is_not_a_string_and_datacontenttype_is_not_json(object data)
+    {
+        Payload["datacontenttype"] = "application/xml";
+        Payload["data"] = data;
+
+        Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
+        Assert.That(InvalidMessageCounter.GetMeasurementSnapshot().Count, Is.EqualTo(1));
+    }
+
+    [Test]
     public void Should_treat_null_datacontenttype_as_missing()
     {
         var cloudEventBody = new Dictionary<string, string>
