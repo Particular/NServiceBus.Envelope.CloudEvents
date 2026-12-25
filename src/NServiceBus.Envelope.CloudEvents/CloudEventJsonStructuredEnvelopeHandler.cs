@@ -304,21 +304,23 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
             if (receivedCloudEvent.TryGetValue(CloudEventJsonStructuredConstants.DataContentTypeProperty,
                     out var property) && !IsJsonMediaType(property.GetString()))
             {
+                if (data.ValueKind == JsonValueKind.String)
+                {
+                    if (Log.IsDebugEnabled)
+                    {
+                        Log.DebugFormat("Passing inner body as text for message {0}", nativeMessageId);
+                    }
+                    var bytes = Encoding.UTF8.GetBytes(data.GetString());
+                    bodyWriter.Write(bytes);
+                    return;
+                }
+            }
+            else if (data.ValueKind is not JsonValueKind.Undefined and not JsonValueKind.Null)
+            {
                 if (Log.IsDebugEnabled)
                 {
-                    Log.DebugFormat("Passing inner body as text for message {0}", nativeMessageId);
+                    Log.DebugFormat("Passing inner body as JSON for message {0}", nativeMessageId);
                 }
-                var bytes = Encoding.UTF8.GetBytes(data.GetString());
-                bodyWriter.Write(bytes);
-                return;
-            }
-
-            if (Log.IsDebugEnabled)
-            {
-                Log.DebugFormat("Passing inner body as JSON for message {0}", nativeMessageId);
-            }
-            if (data.ValueKind is not JsonValueKind.Undefined and not JsonValueKind.Null)
-            {
                 bodyWriter.Write(json.Slice(data.RawStart, data.RawLength));
                 return;
             }
@@ -349,6 +351,14 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
         return subtype.Equals("json", StringComparison.OrdinalIgnoreCase)
                || subtype.EndsWith("+json", StringComparison.OrdinalIgnoreCase);
     }
+
+    static bool HasNonStringDataForNonJsonContent(CloudEventProperties receivedCloudEvent) =>
+        !TryGetHeader(receivedCloudEvent, CloudEventJsonStructuredConstants.DataBase64Property, out _)
+        && receivedCloudEvent.TryGetValue(CloudEventJsonStructuredConstants.DataProperty, out var data)
+        && data.ValueKind is not JsonValueKind.String and not JsonValueKind.Null
+        && receivedCloudEvent.TryGetValue(CloudEventJsonStructuredConstants.DataContentTypeProperty, out var dataContentType)
+        && dataContentType.ValueKind == JsonValueKind.String
+        && !IsJsonMediaType(dataContentType.GetString());
 
     static bool TryGetHeader(CloudEventProperties receivedCloudEvent, string header, [MaybeNullWhen(false)] out string result)
     {
@@ -466,6 +476,16 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
                 throw new NotSupportedException($"Message {nativeMessageId} lacks both {CloudEventJsonStructuredConstants.DataProperty} and {CloudEventJsonStructuredConstants.DataBase64Property} property");
             }
 
+            if (HasNonStringDataForNonJsonContent(receivedCloudEvent))
+            {
+                if (Log.IsWarnEnabled)
+                {
+                    Log.WarnFormat("Message {0} has a {1} property that is not a string, and its {2} does not declare JSON", nativeMessageId, CloudEventJsonStructuredConstants.DataProperty, CloudEventJsonStructuredConstants.DataContentTypeProperty);
+                }
+                metrics.MessageInvalid(CloudEventsMetrics.CloudEventTypes.JSON_STRUCTURED_STRICT);
+                throw new NotSupportedException($"Message {nativeMessageId} has a {CloudEventJsonStructuredConstants.DataProperty} property that is not a string, and its {CloudEventJsonStructuredConstants.DataContentTypeProperty} does not declare JSON");
+            }
+
             if (Log.IsDebugEnabled)
             {
                 Log.DebugFormat("Message {0} has all the required fields", nativeMessageId);
@@ -551,6 +571,15 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
                 if (Log.IsDebugEnabled)
                 {
                     Log.DebugFormat("No type field for the message {0}", nativeMessageId);
+                }
+                return null;
+            }
+
+            if (HasNonStringDataForNonJsonContent(receivedCloudEvent))
+            {
+                if (Log.IsDebugEnabled)
+                {
+                    Log.DebugFormat("Message {0} has a {1} property that is not a string, and its {2} does not declare JSON", nativeMessageId, CloudEventJsonStructuredConstants.DataProperty, CloudEventJsonStructuredConstants.DataContentTypeProperty);
                 }
                 return null;
             }

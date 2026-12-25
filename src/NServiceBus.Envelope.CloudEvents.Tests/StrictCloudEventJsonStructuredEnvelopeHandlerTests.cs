@@ -433,6 +433,36 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    [TestCaseSource(nameof(NonStringValues))]
+    public void Should_throw_when_data_is_not_a_string_and_datacontenttype_is_not_json(object data)
+    {
+        Payload["datacontenttype"] = "application/xml";
+        Payload["data"] = data;
+
+        Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
+        Assert.That(InvalidMessageCounter.GetMeasurementSnapshot().Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Should_unwrap_an_empty_body_when_data_is_null_and_datacontenttype_is_not_json()
+    {
+        Payload["datacontenttype"] = "application/xml";
+        Payload["data"] = null;
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Body.IsEmpty, Is.True);
+    }
+
+    static readonly object[] NonStringValues =
+    [
+        new Dictionary<string, string> { ["property"] = "value" },
+        new[] { "value" },
+        1,
+        true
+    ];
+
+    [Test]
     public void Should_return_null_for_wrong_content_type()
     {
         NativeHeaders = new Dictionary<string, string>
