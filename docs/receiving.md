@@ -12,8 +12,8 @@ The default order is JSON structured, HTTP binary, AMQP binary ([`EnvelopeUnwrap
 
 | Handler | Recognizes a message when | Invalid CloudEvent |
 |---|---|---|
-| [JSON structured][ce-json], strict (default) | Any header in the configured content type header list contains `application/cloudevents+json`. The header name and the value are matched case-insensitively. | Throws when the body is not a JSON object, when `id`, `source`, or `type` is missing, or when the data content is invalid as described below |
-| JSON structured, permissive | The configured `ShouldUnwrapInPermissiveMode` predicate accepts the transport headers, and the body parses as a JSON object with a `type` property | Returns `null`, so the next handler is tried. This includes invalid data content as described below |
+| [JSON structured][ce-json], strict (default) | Any header in the configured content type header list contains `application/cloudevents+json`. The header name and the value are matched case-insensitively. | Throws when the body is not a JSON object, when `id`, `source`, or `type` is missing or `null`, or when the data content is invalid as described below |
+| JSON structured, permissive | The configured `ShouldUnwrapInPermissiveMode` predicate accepts the transport headers, and the body parses as a JSON object with a `type` property that is not `null` | Returns `null`, so the next handler is tried. This includes invalid data content as described below |
 | [HTTP binary][ce-http-binary] | Headers `ce-id`, `ce-source`, and `ce-type` are present, case insensitive | Recognition fails and the handler returns `null` when a required header is missing. Throws when a `ce-` header value is not valid percent-encoded UTF-8; see [Header mapping](#header-mapping) |
 | [AMQP binary][ce-amqp-binary] | `id`, `source`, and `type` are present under the `cloudEvents:` or `cloudEvents_` prefix, case insensitive | Recognition fails and the handler returns `null` |
 

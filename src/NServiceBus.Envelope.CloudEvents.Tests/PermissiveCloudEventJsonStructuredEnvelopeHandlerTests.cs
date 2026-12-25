@@ -451,6 +451,14 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_return_null_when_type_is_null()
+    {
+        Payload["type"] = null;
+
+        Assert.That(RunEnvelopHandlerTest(), Is.Null);
+    }
+
+    [Test]
     [TestCaseSource(nameof(NonStringValues))]
     public void Should_return_null_when_datacontenttype_is_not_a_string(object dataContentType)
     {
