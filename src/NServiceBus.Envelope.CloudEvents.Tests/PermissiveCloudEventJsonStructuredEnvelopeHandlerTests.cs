@@ -450,6 +450,14 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_return_null_when_type_is_null()
+    {
+        Payload["type"] = null;
+
+        Assert.That(RunEnvelopHandlerTest(), Is.Null);
+    }
+
+    [Test]
     public void Should_return_null_for_invalid_body()
     {
         var bodyWriter = new ArrayBufferWriter<byte>();

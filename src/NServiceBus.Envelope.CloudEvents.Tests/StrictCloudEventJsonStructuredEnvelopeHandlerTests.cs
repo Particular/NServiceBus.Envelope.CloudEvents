@@ -340,6 +340,18 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
         });
 
     [Test]
+    [TestCase("type")]
+    [TestCase("id")]
+    [TestCase("source")]
+    public void Should_throw_when_property_is_null(string property)
+    {
+        Payload[property] = null;
+
+        Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
+        Assert.That(InvalidMessageCounter.GetMeasurementSnapshot().Count, Is.EqualTo(1));
+    }
+
+    [Test]
     public void Should_throw_when_data_properties_are_missing() =>
         Assert.Throws<NotSupportedException>(() =>
         {
