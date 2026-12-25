@@ -501,6 +501,15 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_throw_when_data_and_datacontenttype_are_null()
+    {
+        Payload["datacontenttype"] = null;
+        Payload["data"] = null;
+
+        Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
+    }
+
+    [Test]
     public void Should_return_null_for_wrong_content_type()
     {
         NativeHeaders = new Dictionary<string, string>

@@ -516,6 +516,15 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_throw_when_data_and_datacontenttype_are_null()
+    {
+        Payload["datacontenttype"] = null;
+        Payload["data"] = null;
+
+        Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
+    }
+
+    [Test]
     public void Should_return_null_for_invalid_body()
     {
         var bodyWriter = new ArrayBufferWriter<byte>();
