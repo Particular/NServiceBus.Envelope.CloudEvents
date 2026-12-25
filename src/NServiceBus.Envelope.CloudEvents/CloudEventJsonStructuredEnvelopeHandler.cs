@@ -278,7 +278,22 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
     string ExtractType(CloudEventProperties receivedCloudEvent)
     {
         var cloudEventType = receivedCloudEvent[CloudEventJsonStructuredConstants.TypeProperty].GetString();
-        return config.GetEnclosedMessageTypes(cloudEventType);
+        return config.GetEnclosedMessageTypes(cloudEventType, TryGetMessageTypeAttribute(receivedCloudEvent));
+    }
+
+    string? TryGetMessageTypeAttribute(CloudEventProperties receivedCloudEvent)
+    {
+        foreach (var attribute in config.MessageTypeAttributes)
+        {
+            if (receivedCloudEvent.TryGetValue(attribute, out var value)
+                && value.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(value.StringValue))
+            {
+                return value.StringValue;
+            }
+        }
+
+        return null;
     }
 
     static void ExtractBody(string nativeMessageId, CloudEventProperties receivedCloudEvent, ReadOnlySpan<byte> json, IBufferWriter<byte> bodyWriter)

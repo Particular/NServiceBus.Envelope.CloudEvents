@@ -30,6 +30,7 @@ namespace NServiceBus.Envelope.CloudEvents
     {
         public CloudEventsConfiguration() { }
         public NServiceBus.Envelope.CloudEvents.EnvelopeUnwrappers EnvelopeUnwrappers { get; }
+        public string[] MessageTypeAttributes { get; set; }
         public System.Collections.Generic.Dictionary<string, System.Type[]> TypeMappings { get; }
     }
     public abstract class EnvelopeUnwrapper
