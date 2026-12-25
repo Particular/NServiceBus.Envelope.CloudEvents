@@ -583,8 +583,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
 
                     if (Log.IsWarnEnabled)
                     {
-                        Log.WarnFormat("Unexpected CloudEvent version property value {0} for message {1}",
-                            versionValue, receivedCloudEvent[CloudEventJsonStructuredConstants.IdProperty].GetString());
+                        Log.WarnFormat("Unexpected CloudEvent version property value {0} for message {1}", versionValue, nativeMessageId);
                     }
                 }
                 else
