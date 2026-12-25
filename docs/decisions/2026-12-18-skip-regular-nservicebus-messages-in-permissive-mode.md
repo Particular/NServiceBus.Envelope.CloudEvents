@@ -1,7 +1,5 @@
 # Skip regular NServiceBus messages in permissive mode
 
-Amended on 2026-12-25 in [#199](https://github.com/Particular/NServiceBus.Envelope.CloudEvents/pull/199) to also require `data` or `data_base64`. The first version rejected that requirement on the assumption that a CloudEvent without data was handled. It was acknowledged without a handler running, as the context below describes ([#210](https://github.com/Particular/NServiceBus.Envelope.CloudEvents/issues/210)).
-
 ## Context
 
 Permissive JSON structured mode exists for CloudEvents producers that cannot set a `Content-Type` of `application/cloudevents+json`. It recognizes a CloudEvent from the body alone: any JSON object with a `type` property, compared case-insensitively, with numeric values accepted.
