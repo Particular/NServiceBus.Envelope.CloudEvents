@@ -12,16 +12,18 @@ The default order is JSON structured, HTTP binary, AMQP binary ([`EnvelopeUnwrap
 
 | Handler | Recognizes a message when | Invalid CloudEvent |
 |---|---|---|
-| [JSON structured][ce-json], strict (default) | Any header in the configured content type header list contains `application/cloudevents+json`. The header name and the value are matched case-insensitively. | Throws when the body is not a JSON object, or when `id`, `source`, `type`, or both `data` and `data_base64` are missing |
-| JSON structured, permissive | The configured `ShouldUnwrapInPermissiveMode` predicate accepts the transport headers, and the body parses as a JSON object with a `type` property | Returns `null`, so the next handler is tried |
+| [JSON structured][ce-json], strict (default) | Any header in the configured content type header list contains `application/cloudevents+json`. The header name and the value are matched case-insensitively. | Throws when the body is not a JSON object, when `id`, `source`, `type`, or both `data` and `data_base64` are missing, or when the data content is invalid as described below |
+| JSON structured, permissive | The configured `ShouldUnwrapInPermissiveMode` predicate accepts the transport headers, and the body parses as a JSON object with a `type` property and a `data` or non-null `data_base64` member | Returns `null`, so the next handler is tried. This includes invalid data content as described below |
 | [HTTP binary][ce-http-binary] | Headers `ce-id`, `ce-source`, and `ce-type` are present, case insensitive | Recognition fails and the handler returns `null` |
 | [AMQP binary][ce-amqp-binary] | `id`, `source`, and `type` are present under the `cloudEvents:` or `cloudEvents_` prefix, case insensitive | Recognition fails and the handler returns `null` |
+
+The JSON structured handler treats the data content as invalid when both `data` and a non-null `data_base64` are present, when `data_base64` is not a base64 string, when `datacontenttype` is present and is not a string or `null`, or when `data` is not a string or `null` and `datacontenttype` does not declare JSON (see [Body extraction](#body-extraction)).
 
 A handler that has recognized a message can still throw, for example when `time` is not a valid timestamp. Core then tries the next handler, as described above.
 
 No handler requires [`specversion`][ce-specversion] to be `1.0`. A missing or different value is logged and counted in a metric.
 
-Permissive mode recognizes a CloudEvent from the body alone, so a regular NServiceBus JSON message with a top-level `type` property matches on the body. Before it parses the body, the permissive handler runs the `ShouldUnwrapInPermissiveMode` predicate over the transport headers and returns `null` when the predicate returns `false`. The default predicate returns `false` when the headers contain `NServiceBus.MessageIntent`, which [NServiceBus documents](https://github.com/Particular/NServiceBus/blob/master/docs/envelope-handlers.md#recognizing-messages-that-nservicebus-sent) as the signal for messages that NServiceBus sent. [Skip regular NServiceBus messages in permissive mode](decisions/2026-12-18-skip-regular-nservicebus-messages-in-permissive-mode.md) records the decision and the alternatives. Strict mode does not run the predicate; its content type header gate names the format.
+Permissive mode recognizes a CloudEvent from the body alone, so a regular NServiceBus JSON message with a top-level `type` property matches on the body. Before it parses the body, the permissive handler runs the `ShouldUnwrapInPermissiveMode` predicate over the transport headers and returns `null` when the predicate returns `false`. The default predicate returns `false` when the headers contain `NServiceBus.MessageIntent`, which [NServiceBus documents](https://github.com/Particular/NServiceBus/blob/master/docs/envelope-handlers.md#recognizing-messages-that-nservicebus-sent) as the signal for messages that NServiceBus sent. After it parses the body, the handler also returns `null` when the body has neither a `data` member nor a non-null `data_base64` member, as strict mode requires one of them. Without data the unwrapped body would be empty, and Core would acknowledge the message without running a handler. Returning `null` lets Core process the message as it arrived, so a JSON message from another producer that has a `type` property but no data is processed as if permissive mode were off. [Skip regular NServiceBus messages in permissive mode](decisions/2026-12-18-skip-regular-nservicebus-messages-in-permissive-mode.md) records the decision and the alternatives. Strict mode does not run the predicate; its content type header gate names the format.
 
 AMQP binary accepts the `cloudEvents:` prefix from [CloudEvents 1.0.2][ce-amqp-properties] and the `cloudEvents_` prefix that the [draft on the specification `main` branch][ce-amqp-properties-main] adds. Each attribute is looked up under both prefixes, so a message that mixes them is recognized. The prefixes are tried in that order, so when the same attribute is present under both, the `cloudEvents:` value wins.
 
@@ -58,6 +60,10 @@ The binary handlers pass the body through unchanged. The structured handler writ
 - the decoded `data_base64` value, when present;
 - the `data` string as UTF-8 text, when `datacontenttype` is present and does not declare JSON;
 - the raw JSON of `data` otherwise, which for a string value is the quoted token as the envelope carried it.
+
+A `null` `datacontenttype` counts as missing.
+
+The structured handler throws when `data` is `null`, in both modes, and when the event has no data value at all, such as a `null` `data_base64` without `data` in strict mode. An empty body makes Core skip deserialization, so the event would be acknowledged without a handler running. Throwing makes Core try the next handler. When none unwraps the message, Core processes it as it arrived, which usually fails deserialization and moves it to the error queue.
 
 As the [JSON event format][ce-json-data] defines, `datacontenttype` declares JSON when its media type, stripped of parameters, has a subtype of `json` or a subtype that ends with `+json`, for example `application/json; charset=utf-8` or `application/vnd.example+json`. The comparison ignores case, because media types are case-insensitive.
 
