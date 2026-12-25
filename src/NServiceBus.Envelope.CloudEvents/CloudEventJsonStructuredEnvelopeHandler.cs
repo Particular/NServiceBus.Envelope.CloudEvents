@@ -1,6 +1,7 @@
 namespace NServiceBus.Envelope.CloudEvents;
 
 using System.Buffers;
+using System.Buffers.Text;
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -360,6 +361,20 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
 
     static string? FindInvalidDataContent(CloudEventProperties receivedCloudEvent)
     {
+        var hasData = receivedCloudEvent.TryGetValue(CloudEventJsonStructuredConstants.DataProperty, out var data);
+        var hasDataBase64 = receivedCloudEvent.TryGetValue(CloudEventJsonStructuredConstants.DataBase64Property, out var dataBase64)
+            && dataBase64.ValueKind is not JsonValueKind.Null and not JsonValueKind.Undefined;
+
+        if (hasData && hasDataBase64)
+        {
+            return $"has both a {CloudEventJsonStructuredConstants.DataProperty} and a {CloudEventJsonStructuredConstants.DataBase64Property} property";
+        }
+
+        if (hasDataBase64 && (dataBase64!.ValueKind != JsonValueKind.String || !Base64.IsValid(dataBase64.GetString())))
+        {
+            return $"has a {CloudEventJsonStructuredConstants.DataBase64Property} property that is not a base64 string";
+        }
+
         if (!receivedCloudEvent.TryGetValue(CloudEventJsonStructuredConstants.DataContentTypeProperty, out var dataContentType)
             || dataContentType.ValueKind == JsonValueKind.Null)
         {
@@ -371,9 +386,8 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
             return $"has a {CloudEventJsonStructuredConstants.DataContentTypeProperty} property that is not a string";
         }
 
-        if (!TryGetHeader(receivedCloudEvent, CloudEventJsonStructuredConstants.DataBase64Property, out _)
-            && receivedCloudEvent.TryGetValue(CloudEventJsonStructuredConstants.DataProperty, out var data)
-            && data.ValueKind is not JsonValueKind.String and not JsonValueKind.Null
+        if (hasData
+            && data!.ValueKind is not JsonValueKind.String and not JsonValueKind.Null
             && !IsJsonMediaType(dataContentType.GetString()))
         {
             return $"has a {CloudEventJsonStructuredConstants.DataProperty} property that is not a string, and its {CloudEventJsonStructuredConstants.DataContentTypeProperty} does not declare JSON";

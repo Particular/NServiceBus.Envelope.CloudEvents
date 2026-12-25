@@ -198,6 +198,7 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     {
         var rawPayload = "<much wow=\"xml\"/>";
         Payload["datacontenttype"] = "application/xml";
+        Payload.Remove("data");
         Payload["data_base64"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(rawPayload));
 
         (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
@@ -573,6 +574,34 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
 
         Assert.That(RunEnvelopHandlerTest(), Is.Null);
     }
+
+    [Test]
+    public void Should_return_null_when_data_and_data_base64_are_both_present()
+    {
+        Payload["data"] = new Dictionary<string, string> { ["property"] = "value" };
+        Payload["data_base64"] = "e30=";
+
+        Assert.That(RunEnvelopHandlerTest(), Is.Null);
+    }
+
+    [Test]
+    [TestCaseSource(nameof(InvalidDataBase64Values))]
+    public void Should_return_null_when_data_base64_is_not_a_base64_string(object dataBase64)
+    {
+        Payload.Remove("data");
+        Payload["data_base64"] = dataBase64;
+
+        Assert.That(RunEnvelopHandlerTest(), Is.Null);
+    }
+
+    static readonly object[] InvalidDataBase64Values =
+    [
+        "not base64!",
+        123,
+        true,
+        new Dictionary<string, string> { ["property"] = "value" },
+        new List<string> { "value" }
+    ];
 
     [Test]
     public void Should_return_null_when_data_is_missing_and_data_base64_is_null()

@@ -17,7 +17,7 @@ The default order is JSON structured, HTTP binary, AMQP binary ([`EnvelopeUnwrap
 | [HTTP binary][ce-http-binary] | Headers `ce-id`, `ce-source`, and `ce-type` are present, case insensitive | Recognition fails and the handler returns `null` |
 | [AMQP binary][ce-amqp-binary] | `id`, `source`, and `type` are present under the `cloudEvents:` or `cloudEvents_` prefix, case insensitive | Recognition fails and the handler returns `null` |
 
-The JSON structured handler treats the data content as invalid when `datacontenttype` is present and is not a string or `null`, or when `data` is not a string or `null` and `datacontenttype` does not declare JSON (see [Body extraction](#body-extraction)).
+The JSON structured handler treats the data content as invalid when both `data` and a non-null `data_base64` are present, when `data_base64` is not a base64 string, when `datacontenttype` is present and is not a string or `null`, or when `data` is not a string or `null` and `datacontenttype` does not declare JSON (see [Body extraction](#body-extraction)).
 
 A handler that has recognized a message can still throw, for example when `time` is not a valid timestamp. Core then tries the next handler, as described above.
 

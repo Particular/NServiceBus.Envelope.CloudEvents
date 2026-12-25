@@ -221,6 +221,7 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
     {
         var rawPayload = "<much wow=\"xml\"/>";
         Payload["datacontenttype"] = "application/xml";
+        Payload.Remove("data");
         Payload["data_base64"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(rawPayload));
 
         (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
@@ -499,6 +500,36 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
 
         Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
     }
+
+    [Test]
+    public void Should_throw_when_data_and_data_base64_are_both_present()
+    {
+        Payload["data"] = new Dictionary<string, string> { ["property"] = "value" };
+        Payload["data_base64"] = "e30=";
+
+        Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
+        Assert.That(InvalidMessageCounter.GetMeasurementSnapshot().Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    [TestCaseSource(nameof(InvalidDataBase64Values))]
+    public void Should_throw_when_data_base64_is_not_a_base64_string(object dataBase64)
+    {
+        Payload.Remove("data");
+        Payload["data_base64"] = dataBase64;
+
+        Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
+        Assert.That(InvalidMessageCounter.GetMeasurementSnapshot().Count, Is.EqualTo(1));
+    }
+
+    static readonly object[] InvalidDataBase64Values =
+    [
+        "not base64!",
+        123,
+        true,
+        new Dictionary<string, string> { ["property"] = "value" },
+        new List<string> { "value" }
+    ];
 
     [Test]
     public void Should_throw_when_data_is_missing_and_data_base64_is_null()
