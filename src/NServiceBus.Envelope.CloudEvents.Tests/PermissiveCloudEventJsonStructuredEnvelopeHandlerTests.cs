@@ -497,6 +497,25 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     ];
 
     [Test]
+    [TestCase("application/json")]
+    [TestCase("application/xml")]
+    [TestCase(null)]
+    public void Should_throw_when_data_is_null(string? dataContentType)
+    {
+        if (dataContentType == null)
+        {
+            Payload.Remove("datacontenttype");
+        }
+        else
+        {
+            Payload["datacontenttype"] = dataContentType;
+        }
+        Payload["data"] = null;
+
+        Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
+    }
+
+    [Test]
     public void Should_return_null_for_invalid_body()
     {
         var bodyWriter = new ArrayBufferWriter<byte>();

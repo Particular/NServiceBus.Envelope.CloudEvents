@@ -63,6 +63,8 @@ The binary handlers pass the body through unchanged. The structured handler writ
 
 A `null` `datacontenttype` counts as missing.
 
+The structured handler throws when `data` is `null`, in both modes. An empty body makes Core skip deserialization, so the event would be acknowledged without a handler running. Throwing makes Core try the next handler and, when none unwraps the message, move it to the error queue.
+
 As the [JSON event format][ce-json-data] defines, `datacontenttype` declares JSON when its media type, stripped of parameters, has a subtype of `json` or a subtype that ends with `+json`, for example `application/json; charset=utf-8` or `application/vnd.example+json`. The comparison ignores case, because media types are case-insensitive.
 
 Core then deserializes the body with the serializer selected from `NServiceBus.ContentType`, like any other message.

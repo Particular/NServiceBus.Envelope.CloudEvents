@@ -296,6 +296,12 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
 
         if (receivedCloudEvent.TryGetValue(CloudEventJsonStructuredConstants.DataProperty, out var data))
         {
+            // An empty body makes Core skip deserialization, so the event would be acknowledged without a handler running
+            if (data.ValueKind == JsonValueKind.Null)
+            {
+                throw new NotSupportedException($"Message {nativeMessageId} has a null {CloudEventJsonStructuredConstants.DataProperty} property, so there is no body to create a message from");
+            }
+
             if (Log.IsDebugEnabled)
             {
                 Log.DebugFormat("Extracting inner body from {0} for message {1}", CloudEventJsonStructuredConstants.DataProperty, nativeMessageId);
