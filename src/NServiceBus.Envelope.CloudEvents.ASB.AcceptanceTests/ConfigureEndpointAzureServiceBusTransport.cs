@@ -89,7 +89,7 @@ public class ConfigureEndpointAzureServiceBusTransport : IConfigureEndpointTestE
     public Task Cleanup() => Task.CompletedTask;
 
     // Lowercase because the dead-letter tests compare entity paths against lowercased endpoint names.
-    static string FixtureToken()
+    internal static string FixtureToken()
     {
         var className = TestContext.CurrentContext.Test.ClassName;
         if (string.IsNullOrEmpty(className))
