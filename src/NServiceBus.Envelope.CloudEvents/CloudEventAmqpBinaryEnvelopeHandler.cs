@@ -47,6 +47,7 @@ class CloudEventAmqpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
     Dictionary<string, string> ExtractHeaders(string nativeMessageId, IDictionary<string, string> existingHeaders)
     {
         var headersCopy = existingHeaders.ToDictionary(k => k.Key, k => k.Value);
+        headersCopy[CloudEventsIncomingFormat.HeaderName] = CloudEventsIncomingFormat.AmqpBinary;
 
         headersCopy[Headers.MessageId] = ExtractId(existingHeaders);
         if (Log.IsDebugEnabled)
