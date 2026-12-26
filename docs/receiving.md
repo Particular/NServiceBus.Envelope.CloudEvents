@@ -19,7 +19,7 @@ The default order is JSON structured, HTTP binary, AMQP binary ([`EnvelopeUnwrap
 
 A handler that has recognized a message can still throw, for example when `time` is not a valid timestamp. Core then tries the next handler, as described above.
 
-No handler requires [`specversion`][ce-specversion] to be `1.0`. A missing or different value is logged and counted in a metric.
+No handler requires [`specversion`][ce-specversion] to be `1.0`. A missing or different value is logged and counted in a metric. In the JSON structured handler, a `null` `specversion` counts as missing.
 
 Permissive mode recognizes a CloudEvent from the body alone, so a regular NServiceBus JSON message with a top-level `type` property matches on the body. Before it parses the body, the permissive handler runs the `ShouldUnwrapInPermissiveMode` predicate over the transport headers and returns `null` when the predicate returns `false`. The default predicate returns `false` when the headers contain `NServiceBus.MessageIntent`, which [NServiceBus documents](https://github.com/Particular/NServiceBus/blob/master/docs/envelope-handlers.md#recognizing-messages-that-nservicebus-sent) as the signal for messages that NServiceBus sent. [Skip regular NServiceBus messages in permissive mode](decisions/2026-12-18-skip-regular-nservicebus-messages-in-permissive-mode.md) records the decision and the alternatives. Strict mode does not run the predicate; its content type header gate names the format.
 

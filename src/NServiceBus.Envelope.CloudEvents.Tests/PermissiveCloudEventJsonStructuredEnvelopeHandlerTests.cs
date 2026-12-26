@@ -472,6 +472,18 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_unwrap_a_message_with_null_version()
+    {
+        Payload["specversion"] = null;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(RunEnvelopHandlerTest(), Is.Not.Null);
+            Assert.That(UnexpectedVersionCounter.GetMeasurementSnapshot().Count, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
     public void Should_return_null_when_type_is_null()
     {
         Payload["type"] = null;

@@ -309,6 +309,22 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_report_metric_when_unmarshaling_message_with_null_version()
+    {
+        Payload["specversion"] = null;
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        var unexpectedVersionCounterSnapshot = UnexpectedVersionCounter.GetMeasurementSnapshot();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(unexpectedVersionCounterSnapshot.Count, Is.EqualTo(1));
+            Assert.That(unexpectedVersionCounterSnapshot[0].Tags["nservicebus.envelope.cloud_events.received.version"],
+                Is.EqualTo("missing"));
+        });
+    }
+
+    [Test]
     public void Should_report_metric_when_unmarshaling_message_with_unrecognized_version()
     {
         Payload["specversion"] = "wrong";
