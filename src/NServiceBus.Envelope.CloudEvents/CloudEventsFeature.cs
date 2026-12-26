@@ -28,6 +28,11 @@ class CloudEventsFeature : Feature
             unwrapper.RegisterUnwrapper(context, obj => unwrappersDiagnostics.Add(obj));
         }
 
+        if (cloudEventsConfiguration.Sending is { } sending)
+        {
+            CloudEventsSendingRegistration.Register(context, sending);
+        }
+
         context.Settings.AddStartupDiagnosticsSection("NServiceBus.Envelope.CloudEvents",
             new
             {

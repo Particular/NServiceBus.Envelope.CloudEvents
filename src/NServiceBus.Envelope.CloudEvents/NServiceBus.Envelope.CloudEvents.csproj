@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="NServiceBus.Envelope.CloudEvents.Tests" />
+    <InternalsVisibleTo Include="NServiceBus.Envelope.CloudEvents.Benchmarks" />
   </ItemGroup>
 
 </Project>

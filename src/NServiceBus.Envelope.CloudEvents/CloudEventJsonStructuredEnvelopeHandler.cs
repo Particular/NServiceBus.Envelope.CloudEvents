@@ -192,6 +192,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
         CloudEventProperties receivedCloudEvent, ReadOnlySpan<byte> json)
     {
         var headersCopy = existingHeaders.ToDictionary(k => k.Key, k => k.Value);
+        headersCopy[CloudEventsIncomingFormat.HeaderName] = CloudEventsIncomingFormat.JsonStructured;
 
         foreach (var kvp in receivedCloudEvent.Properties)
         {
@@ -332,7 +333,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
 
     // A media type declares JSON when, stripped of its parameters, its subtype is "json" or ends with "+json", per
     // https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md#31-handling-of-data
-    static bool IsJsonMediaType(string dataContentType)
+    internal static bool IsJsonMediaType(string dataContentType)
     {
         var mediaType = dataContentType.AsSpan();
         var parametersStart = mediaType.IndexOf(';');
