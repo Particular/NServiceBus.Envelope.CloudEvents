@@ -309,6 +309,22 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_report_metric_when_unmarshaling_message_with_null_version()
+    {
+        Payload["specversion"] = null;
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        var unexpectedVersionCounterSnapshot = UnexpectedVersionCounter.GetMeasurementSnapshot();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(unexpectedVersionCounterSnapshot.Count, Is.EqualTo(1));
+            Assert.That(unexpectedVersionCounterSnapshot[0].Tags["nservicebus.envelope.cloud_events.received.version"],
+                Is.EqualTo("missing"));
+        });
+    }
+
+    [Test]
     public void Should_report_metric_when_unmarshaling_message_with_unrecognized_version()
     {
         Payload["specversion"] = "wrong";
@@ -338,6 +354,18 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
             Payload.Remove(property);
             RunEnvelopHandlerTest();
         });
+
+    [Test]
+    [TestCase("type")]
+    [TestCase("id")]
+    [TestCase("source")]
+    public void Should_throw_when_property_is_null(string property)
+    {
+        Payload[property] = null;
+
+        Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
+        Assert.That(InvalidMessageCounter.GetMeasurementSnapshot().Count, Is.EqualTo(1));
+    }
 
     [Test]
     public void Should_throw_when_data_properties_are_missing() =>

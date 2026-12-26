@@ -12,14 +12,14 @@ The default order is JSON structured, HTTP binary, AMQP binary ([`EnvelopeUnwrap
 
 | Handler | Recognizes a message when | Invalid CloudEvent |
 |---|---|---|
-| [JSON structured][ce-json], strict (default) | Any header in the configured content type header list contains `application/cloudevents+json`. The header name and the value are matched case-insensitively. | Throws when the body is not a JSON object, or when `id`, `source`, `type`, or both `data` and `data_base64` are missing |
-| JSON structured, permissive | The configured `ShouldUnwrapInPermissiveMode` predicate accepts the transport headers, and the body parses as a JSON object with a `type` property | Returns `null`, so the next handler is tried |
+| [JSON structured][ce-json], strict (default) | Any header in the configured content type header list contains `application/cloudevents+json`. The header name and the value are matched case-insensitively. | Throws when the body is not a JSON object, or when `id`, `source`, `type`, or both `data` and `data_base64` are missing. A `null` `id`, `source`, or `type` counts as missing |
+| JSON structured, permissive | The configured `ShouldUnwrapInPermissiveMode` predicate accepts the transport headers, and the body parses as a JSON object with a `type` property that is not `null` | Returns `null`, so the next handler is tried |
 | [HTTP binary][ce-http-binary] | Headers `ce-id`, `ce-source`, and `ce-type` are present, case insensitive | Recognition fails and the handler returns `null` |
 | [AMQP binary][ce-amqp-binary] | `id`, `source`, and `type` are present under the `cloudEvents:` or `cloudEvents_` prefix, case insensitive | Recognition fails and the handler returns `null` |
 
 A handler that has recognized a message can still throw, for example when `time` is not a valid timestamp. Core then tries the next handler, as described above.
 
-No handler requires [`specversion`][ce-specversion] to be `1.0`. A missing or different value is logged and counted in a metric.
+No handler requires [`specversion`][ce-specversion] to be `1.0`. A missing or different value is logged and counted in a metric. In the JSON structured handler, a `null` `specversion` counts as missing.
 
 Permissive mode recognizes a CloudEvent from the body alone, so a regular NServiceBus JSON message with a top-level `type` property matches on the body. Before it parses the body, the permissive handler runs the `ShouldUnwrapInPermissiveMode` predicate over the transport headers and returns `null` when the predicate returns `false`. The default predicate returns `false` when the headers contain `NServiceBus.MessageIntent`, which [NServiceBus documents](https://github.com/Particular/NServiceBus/blob/master/docs/envelope-handlers.md#recognizing-messages-that-nservicebus-sent) as the signal for messages that NServiceBus sent. [Skip regular NServiceBus messages in permissive mode](decisions/2026-12-18-skip-regular-nservicebus-messages-in-permissive-mode.md) records the decision and the alternatives. Strict mode does not run the predicate; its content type header gate names the format.
 

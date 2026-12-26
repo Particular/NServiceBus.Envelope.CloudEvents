@@ -450,6 +450,48 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Should_unwrap_an_event_without_id_and_with_an_unexpected_version(bool idIsNull)
+    {
+        if (idIsNull)
+        {
+            Payload["id"] = null;
+        }
+        else
+        {
+            Payload.Remove("id");
+        }
+        Payload["specversion"] = "0.3";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(RunEnvelopHandlerTest(), Is.Not.Null);
+            Assert.That(UnexpectedVersionCounter.GetMeasurementSnapshot().Count, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void Should_unwrap_a_message_with_null_version()
+    {
+        Payload["specversion"] = null;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(RunEnvelopHandlerTest(), Is.Not.Null);
+            Assert.That(UnexpectedVersionCounter.GetMeasurementSnapshot().Count, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public void Should_return_null_when_type_is_null()
+    {
+        Payload["type"] = null;
+
+        Assert.That(RunEnvelopHandlerTest(), Is.Null);
+    }
+
+    [Test]
     public void Should_return_null_for_invalid_body()
     {
         var bodyWriter = new ArrayBufferWriter<byte>();
