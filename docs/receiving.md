@@ -41,7 +41,9 @@ All three handlers start from a copy of the transport headers and then set these
 | [`time`][ce-time] | `NServiceBus.TimeSent` | Converted to the NServiceBus wire format; skipped when missing, empty, or `null` |
 | [`datacontenttype`][ce-datacontenttype] | `NServiceBus.ContentType` | Structured mode reads the `datacontenttype` envelope property and defaults to `application/json` when missing, which replaces `application/cloudevents+json`. Binary modes read the transport `Content-Type` header; see [below](#content-type-in-binary-modes) |
 
-The structured handler also copies every attribute, including [extension attributes][ce-extensions] and the attributes in the table, to a header named after the attribute in lowercase. It skips `data`, `data_base64`, and attributes whose value is `null`. Values that are not strings, such as objects, arrays, numbers, and booleans, are copied as JSON text. The binary handlers keep the `ce-` and `cloudEvents:` or `cloudEvents_` headers as they arrived.
+The structured handler also copies every attribute, including [extension attributes][ce-extensions] and the attributes in the table, to a header named after the attribute in lowercase. It skips `data`, `data_base64`, and attributes whose value is `null`. Values that are not strings, such as objects, arrays, numbers, and booleans, are copied as JSON text. The AMQP binary handler keeps the `cloudEvents:` and `cloudEvents_` headers as they arrived.
+
+The HTTP binary handler decodes every `ce-` header value as the [HTTP binding][ce-http-header-values] requires, before it reads any attribute: it first removes the quotes and backslash escapes of double-quoted strings, then performs one round of percent-decoding. The unwrapped headers carry the decoded values, so `ce-subject: my%20file.jpg` arrives as `my file.jpg`, and the mapped NServiceBus headers hold the decoded `id`, `source`, `type`, and `time`. A `%` that does not start a valid UTF-8 percent-encoded sequence stays as it is. Other headers, including `Content-Type`, are not decoded, because the binding encodes only attribute headers.
 
 Core reads the message ID from the unwrapped headers. Outbox deduplication therefore uses the CloudEvent `id` alone. The CloudEvents specification makes only `source` plus `id` unique, so two producers that reuse an `id` are treated as duplicates.
 
@@ -105,6 +107,7 @@ Core records its own envelope unwrapping metric for every handler invocation. Th
 [ce-json]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md#3-envelope
 [ce-json-data]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md#31-handling-of-data
 [ce-http-binary]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#31-binary-content-mode
+[ce-http-header-values]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#3132-http-header-values
 [ce-amqp-binary]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/amqp-protocol-binding.md#31-binary-content-mode
 [ce-amqp-properties]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/amqp-protocol-binding.md#3131-amqp-application-property-names
 [ce-amqp-properties-main]: https://github.com/cloudevents/spec/blob/4e83ab338a0ac6df750b3575e87ff7b12b8a6dc2/cloudevents/bindings/amqp-protocol-binding.md#3131-amqp-application-property-names

@@ -2,6 +2,7 @@
 
 using System.Buffers;
 using System.Globalization;
+using System.Text;
 using Extensibility;
 using Logging;
 
@@ -40,8 +41,51 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
 
     static Dictionary<string, string> ToCaseInsensitiveDictionary(IDictionary<string, string> incomingHeaders) =>
         incomingHeaders
-            .ToDictionary(p => p.Key, p => p.Value,
+            .ToDictionary(p => p.Key,
+                p => p.Key.StartsWith(CloudEventHttpBinaryConstants.HeaderPrefix, StringComparison.OrdinalIgnoreCase) ? DecodeHeaderValue(p.Value) : p.Value,
                 StringComparer.OrdinalIgnoreCase);
+
+    // Decoding rules: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#3132-http-header-values
+    internal static string DecodeHeaderValue(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return value;
+        }
+
+        if (value.Contains('"'))
+        {
+            value = UnescapeQuotedStrings(value);
+        }
+
+        return value.Contains('%') ? Uri.UnescapeDataString(value) : value;
+    }
+
+    static string UnescapeQuotedStrings(string value)
+    {
+        var builder = new StringBuilder(value.Length);
+        var inQuotedString = false;
+
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+
+            if (c == '"')
+            {
+                inQuotedString = !inQuotedString;
+            }
+            else if (inQuotedString && c == '\\' && i + 1 < value.Length)
+            {
+                builder.Append(value[++i]);
+            }
+            else
+            {
+                builder.Append(c);
+            }
+        }
+
+        return builder.ToString();
+    }
 
     Dictionary<string, string> ExtractHeaders(string nativeMessageId, IDictionary<string, string> existingHeaders)
     {
