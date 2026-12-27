@@ -35,10 +35,10 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
             return null;
         }
 
+        metrics.EnvelopeUnwrapped(CloudEventsMetrics.CloudEventTypes.HTTP_BINARY);
         DecodeAttributeHeaders(nativeMessageId, caseInsensitiveHeaders);
         RecordVersion(nativeMessageId, caseInsensitiveHeaders);
 
-        metrics.EnvelopeUnwrapped(CloudEventsMetrics.CloudEventTypes.HTTP_BINARY);
         bodyWriter.Write(incomingBody);
         return ExtractHeaders(nativeMessageId, caseInsensitiveHeaders);
     }

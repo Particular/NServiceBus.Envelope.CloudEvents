@@ -328,6 +328,7 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
         var invalidMessageCounterSnapshot = InvalidMessageCounter.GetMeasurementSnapshot();
         Assert.Multiple(() =>
         {
+            Assert.That(AttemptCounter.GetMeasurementSnapshot().Count, Is.EqualTo(1));
             Assert.That(exception!.Message, Does.Contain("CE-SUBJECT"));
             Assert.That(exception.InnerException, Is.InstanceOf<FormatException>());
             Assert.That(invalidMessageCounterSnapshot.Count, Is.EqualTo(1));
