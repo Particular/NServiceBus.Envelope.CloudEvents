@@ -50,16 +50,19 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
 
     void DecodeAttributeHeaders(string nativeMessageId, Dictionary<string, string> headers)
     {
-        foreach (var name in headers.Keys.ToArray())
+        List<KeyValuePair<string, string>>? decodedHeaders = null;
+
+        foreach (var (name, value) in headers)
         {
             if (!name.StartsWith(CloudEventHttpBinaryConstants.HeaderPrefix, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
+            string decoded;
             try
             {
-                headers[name] = DecodeHeaderValue(headers[name]);
+                decoded = DecodeHeaderValue(value);
             }
             catch (FormatException e)
             {
@@ -69,6 +72,19 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
                 }
                 metrics.MessageInvalid(CloudEventsMetrics.CloudEventTypes.HTTP_BINARY);
                 throw new NotSupportedException($"Message {nativeMessageId} has an invalid encoded value in header {name}", e);
+            }
+
+            if (!ReferenceEquals(decoded, value))
+            {
+                (decodedHeaders ??= []).Add(new(name, decoded));
+            }
+        }
+
+        if (decodedHeaders != null)
+        {
+            foreach (var (name, decoded) in decodedHeaders)
+            {
+                headers[name] = decoded;
             }
         }
     }
