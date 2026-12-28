@@ -341,13 +341,20 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
         });
 
     [Test]
-    public void Should_throw_when_data_properties_are_missing() =>
-        Assert.Throws<NotSupportedException>(() =>
+    public void Should_unwrap_with_an_empty_body_when_data_properties_are_missing()
+    {
+        Payload.Remove("data");
+        Payload.Remove("data_base64");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.Multiple(() =>
         {
-            Payload.Remove("data");
-            Payload.Remove("data_base64");
-            RunEnvelopHandlerTest();
+            AssertTypicalFields(actual);
+            Assert.That(actual.Body.IsEmpty, Is.True);
+            Assert.That(InvalidMessageCounter.GetMeasurementSnapshot(), Is.Empty);
         });
+    }
 
     [Test]
     [TestCase("type")]
@@ -358,32 +365,6 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
         try
         {
             Payload.Remove(property);
-            RunEnvelopHandlerTest();
-        }
-        catch
-        {
-            // Ignored
-        }
-
-        var invalidMessageCounterSnapshot = InvalidMessageCounter.GetMeasurementSnapshot();
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(invalidMessageCounterSnapshot.Count, Is.EqualTo(1));
-            Assert.That(invalidMessageCounterSnapshot[0].Value, Is.EqualTo(1));
-            Assert.That(invalidMessageCounterSnapshot[0].Tags["nservicebus.endpoint"], Is.EqualTo(TestEndpointName));
-            Assert.That(invalidMessageCounterSnapshot[0].Tags["nservicebus.envelope.cloud_events.received.envelope_type"],
-                Is.EqualTo(CloudEventsMetrics.CloudEventTypes.JSON_STRUCTURED_STRICT));
-        });
-    }
-
-    [Test]
-    public void Should_record_metric_when_data_properties_are_missing()
-    {
-        try
-        {
-            Payload.Remove("data");
-            Payload.Remove("data_base64");
             RunEnvelopHandlerTest();
         }
         catch
@@ -484,9 +465,8 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
 
     [Test]
     [TestCase("application/json")]
-    [TestCase("application/xml")]
     [TestCase(null)]
-    public void Should_throw_when_data_is_null(string? dataContentType)
+    public void Should_write_a_null_json_body_when_data_is_null(string? dataContentType)
     {
         if (dataContentType == null)
         {
@@ -498,7 +478,23 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
         }
         Payload["data"] = null;
 
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(actual.Headers[Headers.ContentType], Is.EqualTo("application/json"));
+            Assert.That(Encoding.UTF8.GetString(actual.Body.Span), Is.EqualTo("null"));
+        });
+    }
+
+    [Test]
+    public void Should_throw_when_data_is_null_and_datacontenttype_is_not_json()
+    {
+        Payload["datacontenttype"] = "application/xml";
+        Payload["data"] = null;
+
         Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
+        Assert.That(InvalidMessageCounter.GetMeasurementSnapshot().Count, Is.EqualTo(1));
     }
 
     [Test]
@@ -532,21 +528,29 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
     ];
 
     [Test]
-    public void Should_throw_when_data_is_missing_and_data_base64_is_null()
+    public void Should_unwrap_with_an_empty_body_when_data_is_missing_and_data_base64_is_null()
     {
         Payload.Remove("data");
         Payload["data_base64"] = null;
 
-        Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Body.IsEmpty, Is.True);
     }
 
     [Test]
-    public void Should_throw_when_data_and_datacontenttype_are_null()
+    public void Should_write_a_null_json_body_when_data_and_datacontenttype_are_null()
     {
         Payload["datacontenttype"] = null;
         Payload["data"] = null;
 
-        Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(actual.Headers[Headers.ContentType], Is.EqualTo("application/json"));
+            Assert.That(Encoding.UTF8.GetString(actual.Body.Span), Is.EqualTo("null"));
+        });
     }
 
     [Test]

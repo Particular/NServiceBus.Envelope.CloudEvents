@@ -499,9 +499,8 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
 
     [Test]
     [TestCase("application/json")]
-    [TestCase("application/xml")]
     [TestCase(null)]
-    public void Should_throw_when_data_is_null(string? dataContentType)
+    public void Should_write_a_null_json_body_when_data_is_null(string? dataContentType)
     {
         if (dataContentType == null)
         {
@@ -513,16 +512,37 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
         }
         Payload["data"] = null;
 
-        Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(actual.Headers[Headers.ContentType], Is.EqualTo("application/json"));
+            Assert.That(Encoding.UTF8.GetString(actual.Body.Span), Is.EqualTo("null"));
+        });
     }
 
     [Test]
-    public void Should_throw_when_data_and_datacontenttype_are_null()
+    public void Should_return_null_when_data_is_null_and_datacontenttype_is_not_json()
+    {
+        Payload["datacontenttype"] = "application/xml";
+        Payload["data"] = null;
+
+        Assert.That(RunEnvelopHandlerTest(), Is.Null);
+    }
+
+    [Test]
+    public void Should_write_a_null_json_body_when_data_and_datacontenttype_are_null()
     {
         Payload["datacontenttype"] = null;
         Payload["data"] = null;
 
-        Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(actual.Headers[Headers.ContentType], Is.EqualTo("application/json"));
+            Assert.That(Encoding.UTF8.GetString(actual.Body.Span), Is.EqualTo("null"));
+        });
     }
 
     [Test]
@@ -567,12 +587,18 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
-    public void Should_return_null_when_data_properties_are_missing()
+    public void Should_unwrap_with_an_empty_body_when_data_properties_are_missing()
     {
         Payload.Remove("data");
         Payload.Remove("data_base64");
 
-        Assert.That(RunEnvelopHandlerTest(), Is.Null);
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.Multiple(() =>
+        {
+            AssertTypicalFields(actual);
+            Assert.That(actual.Body.IsEmpty, Is.True);
+        });
     }
 
     [Test]
@@ -604,12 +630,14 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     ];
 
     [Test]
-    public void Should_return_null_when_data_is_missing_and_data_base64_is_null()
+    public void Should_unwrap_with_an_empty_body_when_data_is_missing_and_data_base64_is_null()
     {
         Payload.Remove("data");
         Payload["data_base64"] = null;
 
-        Assert.That(RunEnvelopHandlerTest(), Is.Null);
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Body.IsEmpty, Is.True);
     }
 
     [Test]
