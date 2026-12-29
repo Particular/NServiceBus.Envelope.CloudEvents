@@ -288,7 +288,8 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
         {
             if (receivedCloudEvent.TryGetValue(attribute, out var value)
                 && value.ValueKind == JsonValueKind.String
-                && !string.IsNullOrWhiteSpace(value.StringValue))
+                && !string.IsNullOrWhiteSpace(value.StringValue)
+                && value.StringValue != CloudEventJsonStructuredConstants.NullLiteral)
             {
                 return value.StringValue;
             }

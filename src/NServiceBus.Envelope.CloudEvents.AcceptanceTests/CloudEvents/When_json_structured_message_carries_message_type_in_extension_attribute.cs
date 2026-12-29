@@ -66,8 +66,6 @@ public class When_json_structured_message_carries_message_type_in_extension_attr
 
     class CloudEventsHeadersBehavior : IBehavior<IDispatchContext, IDispatchContext>
     {
-        // The custom serializer is required to ensure the outgoing message contains
-        // only the specific CloudEvents required headers and not the NServiceBus ones.
         public Task Invoke(IDispatchContext context, Func<IDispatchContext, Task> next)
         {
             OutgoingMessage outgoingMessage = context.Operations.First().Message;

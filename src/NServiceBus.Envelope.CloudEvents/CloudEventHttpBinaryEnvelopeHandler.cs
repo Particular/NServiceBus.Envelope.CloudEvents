@@ -25,6 +25,10 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
 {
     static readonly ILog Log = LogManager.GetLogger<CloudEventHttpBinaryEnvelopeHandler>();
 
+    readonly string[] messageTypeHeaderNames = config.MessageTypeAttributes
+        .Select(name => CloudEventHttpBinaryConstants.HeaderPrefix + name)
+        .ToArray();
+
     public Dictionary<string, string>? UnwrapEnvelope(string nativeMessageId, IDictionary<string, string> incomingHeaders,
         ReadOnlySpan<byte> incomingBody, ContextBag extensions, IBufferWriter<byte> bodyWriter)
     {
@@ -242,10 +246,11 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
 
     string? TryGetMessageTypeAttribute(IDictionary<string, string> headers)
     {
-        foreach (var attribute in config.MessageTypeAttributes)
+        foreach (var headerName in messageTypeHeaderNames)
         {
-            if (headers.TryGetValue(CloudEventHttpBinaryConstants.HeaderPrefix + attribute, out var value)
-                && !string.IsNullOrWhiteSpace(value))
+            if (headers.TryGetValue(headerName, out var value)
+                && !string.IsNullOrWhiteSpace(value)
+                && value != CloudEventHttpBinaryConstants.NullLiteral)
             {
                 return value;
             }

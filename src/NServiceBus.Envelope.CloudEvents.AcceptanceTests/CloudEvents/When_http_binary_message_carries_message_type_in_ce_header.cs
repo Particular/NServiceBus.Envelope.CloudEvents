@@ -58,8 +58,6 @@ public class When_http_binary_message_carries_message_type_in_ce_header : NServi
 
     class CloudEventsHeadersBehavior : IBehavior<IDispatchContext, IDispatchContext>
     {
-        // The custom serializer is required to ensure the outgoing message contains
-        // only the specific CloudEvents required headers and not the NServiceBus ones.
         public Task Invoke(IDispatchContext context, Func<IDispatchContext, Task> next)
         {
             OutgoingMessage outgoingMessage = context.Operations.First().Message;

@@ -25,6 +25,12 @@ class CloudEventAmqpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
 {
     static readonly ILog Log = LogManager.GetLogger<CloudEventAmqpBinaryEnvelopeHandler>();
 
+    // Prefixes applied ahead of time so the unwrap path builds no keys. Grouped per attribute so the first prefix
+    // carrying the attribute decides it, the same way every other AMQP attribute is read.
+    readonly string[][] messageTypeHeaderNames = config.MessageTypeAttributes
+        .Select(attribute => CloudEventAmqpBinaryConstants.HeaderPrefixes.Select(prefix => prefix + attribute).ToArray())
+        .ToArray();
+
     public Dictionary<string, string>? UnwrapEnvelope(string nativeMessageId, IDictionary<string, string> incomingHeaders,
         ReadOnlySpan<byte> incomingBody, ContextBag extensions, IBufferWriter<byte> bodyWriter)
     {
@@ -116,12 +122,22 @@ class CloudEventAmqpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
 
     string? TryGetMessageTypeAttribute(IDictionary<string, string> headers)
     {
-        foreach (var attribute in config.MessageTypeAttributes)
+        foreach (var candidateNames in messageTypeHeaderNames)
         {
-            if (TryGetCloudEventHeader(headers, attribute, out var value)
-                && !string.IsNullOrWhiteSpace(value))
+            foreach (var name in candidateNames)
             {
-                return value;
+                if (!headers.TryGetValue(name, out var value))
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(value) && value != CloudEventAmqpBinaryConstants.NullLiteral)
+                {
+                    return value;
+                }
+
+                // The attribute was found under this prefix, so the later prefix does not get to supply it.
+                break;
             }
         }
 

@@ -51,7 +51,8 @@ public class CloudEventsConfiguration
     /// <summary>
     /// Names of CloudEvents attributes that carry the NServiceBus message type, for producers that cannot put the type in
     /// the <c>type</c> attribute. The handlers try the names in the order given and take the first one the CloudEvent
-    /// carries with a non-blank value. That value is written to <c>NServiceBus.EnclosedMessageTypes</c> instead of the
+    /// carries with a value that is neither blank nor the literal <c>null</c>. That value is written to
+    /// <c>NServiceBus.EnclosedMessageTypes</c> instead of the
     /// <see cref="TypeMappings"/> result. When no name yields a value, the <c>type</c> attribute and
     /// <see cref="TypeMappings"/> decide. Write each name without the binding prefix: each content mode looks it up where
     /// its binding puts extension attributes. Names are matched case-insensitively, and the value is written as the handler
@@ -102,10 +103,7 @@ public class CloudEventsConfiguration
 
     internal CloudEventsConfiguration Clone() => new(this);
 
-    internal string GetEnclosedMessageTypes(string cloudEventType) =>
-        enclosedMessageTypes.GetValueOrDefault(cloudEventType, cloudEventType);
-
     // A null value means the CloudEvent carried no usable type, so the mapping decides.
     internal string GetEnclosedMessageTypes(string cloudEventType, string? messageTypeAttribute) =>
-        messageTypeAttribute ?? GetEnclosedMessageTypes(cloudEventType);
+        messageTypeAttribute ?? enclosedMessageTypes.GetValueOrDefault(cloudEventType, cloudEventType);
 }

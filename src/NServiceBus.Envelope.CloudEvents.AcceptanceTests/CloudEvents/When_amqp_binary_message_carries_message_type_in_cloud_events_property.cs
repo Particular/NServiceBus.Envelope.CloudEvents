@@ -58,8 +58,6 @@ public class When_amqp_binary_message_carries_message_type_in_cloud_events_prope
 
     class CloudEventsHeadersBehavior : IBehavior<IDispatchContext, IDispatchContext>
     {
-        // The custom serializer is required to ensure the outgoing message contains
-        // only the specific CloudEvents required headers and not the NServiceBus ones.
         public Task Invoke(IDispatchContext context, Func<IDispatchContext, Task> next)
         {
             OutgoingMessage outgoingMessage = context.Operations.First().Message;

@@ -336,8 +336,9 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     [Test]
     [TestCase("")]
     [TestCase("   ")]
+    [TestCase("null")]
     [TestCase(null)]
-    public void Should_skip_a_blank_configured_attribute_and_use_the_next_one(object? value)
+    public void Should_skip_a_configured_attribute_that_carries_no_value_and_use_the_next_one(object? value)
     {
         Payload["topic"] = value;
         Payload["fullyqualifiedtype"] = "Some.Namespace.MyType, Some.Assembly";
@@ -385,8 +386,9 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
     [Test]
     [TestCase("")]
     [TestCase("   ")]
+    [TestCase("null")]
     [TestCase(null)]
-    public void Should_fall_back_to_the_type_mapping_when_the_configured_attribute_is_blank(object? value)
+    public void Should_fall_back_to_the_type_mapping_when_the_configured_attribute_carries_no_value(object? value)
     {
         Payload["fullyqualifiedtype"] = value;
         UseMessageTypeAttributes("fullyqualifiedtype");

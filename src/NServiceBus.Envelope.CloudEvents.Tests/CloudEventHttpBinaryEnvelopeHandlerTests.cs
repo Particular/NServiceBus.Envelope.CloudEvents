@@ -421,8 +421,9 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
     [Test]
     [TestCase("")]
     [TestCase("   ")]
+    [TestCase("null")]
     [TestCase(null)]
-    public void Should_skip_a_blank_configured_attribute_and_use_the_next_one(string? value)
+    public void Should_skip_a_configured_attribute_that_carries_no_value_and_use_the_next_one(string? value)
     {
         NativeHeaders["ce-topic"] = value;
         NativeHeaders["ce-fullyqualifiedtype"] = "Some.Namespace.MyType, Some.Assembly";
@@ -458,8 +459,9 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
     [Test]
     [TestCase("")]
     [TestCase("   ")]
+    [TestCase("null")]
     [TestCase(null)]
-    public void Should_fall_back_to_the_type_mapping_when_the_configured_attribute_is_blank(string? value)
+    public void Should_fall_back_to_the_type_mapping_when_the_configured_attribute_carries_no_value(string? value)
     {
         NativeHeaders["ce-fullyqualifiedtype"] = value;
         UseMessageTypeAttributes("fullyqualifiedtype");

@@ -317,8 +317,9 @@ class CloudEventAmqpBinaryEnvelopeHandlerTests
     [Test]
     [TestCase("")]
     [TestCase("   ")]
+    [TestCase("null")]
     [TestCase(null)]
-    public void Should_skip_a_blank_configured_attribute_and_use_the_next_one(string? value)
+    public void Should_skip_a_configured_attribute_that_carries_no_value_and_use_the_next_one(string? value)
     {
         NativeHeaders[$"{Prefix}topic"] = value;
         NativeHeaders[$"{Prefix}fullyqualifiedtype"] = "Some.Namespace.MyType, Some.Assembly";
@@ -327,6 +328,22 @@ class CloudEventAmqpBinaryEnvelopeHandlerTests
         (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
 
         Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo("Some.Namespace.MyType, Some.Assembly"));
+    }
+
+    [Test]
+    [TestCase("")]
+    [TestCase("   ")]
+    [TestCase("null")]
+    [TestCase(null)]
+    public void Should_not_fall_through_to_the_later_prefix_for_an_attribute_that_carries_no_value(string? value)
+    {
+        NativeHeaders["cloudEvents:topic"] = value;
+        NativeHeaders["cloudEvents_topic"] = "Some.Namespace.MyType, Some.Assembly";
+        UseMessageTypeAttributes("topic");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
     }
 
     [Test]
@@ -354,8 +371,9 @@ class CloudEventAmqpBinaryEnvelopeHandlerTests
     [Test]
     [TestCase("")]
     [TestCase("   ")]
+    [TestCase("null")]
     [TestCase(null)]
-    public void Should_fall_back_to_the_type_mapping_when_the_configured_attribute_is_blank(string? value)
+    public void Should_fall_back_to_the_type_mapping_when_the_configured_attribute_carries_no_value(string? value)
     {
         NativeHeaders[$"{Prefix}fullyqualifiedtype"] = value;
         UseMessageTypeAttributes("fullyqualifiedtype");
