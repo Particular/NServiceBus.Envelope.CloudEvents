@@ -388,6 +388,11 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
         return null;
     }
 
+    // A null attribute counts as unset, per https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md#22-type-system-mapping
+    static bool HasValue(CloudEventProperties receivedCloudEvent, string property) =>
+        receivedCloudEvent.TryGetValue(property, out var value)
+        && value.ValueKind is not JsonValueKind.Null and not JsonValueKind.Undefined;
+
     static bool TryGetHeader(CloudEventProperties receivedCloudEvent, string header, [MaybeNullWhen(false)] out string result)
     {
         if (receivedCloudEvent.TryGetValue(header, out var value)
@@ -482,7 +487,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
         {
             foreach (var property in RequiredProperties)
             {
-                if (!receivedCloudEvent.ContainsKey(property))
+                if (!HasValue(receivedCloudEvent, property))
                 {
                     if (Log.IsWarnEnabled)
                     {
@@ -508,10 +513,8 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
                 Log.DebugFormat("Message {0} has all the required fields", nativeMessageId);
             }
 
-            if (receivedCloudEvent.TryGetValue(CloudEventJsonStructuredConstants.VersionProperty, out var version))
+            if (TryGetHeader(receivedCloudEvent, CloudEventJsonStructuredConstants.VersionProperty, out var versionValue))
             {
-                var versionValue = version.GetString();
-
                 if (versionValue != CloudEventJsonStructuredConstants.SupportedVersion)
                 {
                     if (Log.IsWarnEnabled)
@@ -583,7 +586,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
                 return null;
             }
 
-            if (!receivedCloudEvent.ContainsKey(CloudEventJsonStructuredConstants.TypeProperty))
+            if (!HasValue(receivedCloudEvent, CloudEventJsonStructuredConstants.TypeProperty))
             {
                 if (Log.IsDebugEnabled)
                 {
@@ -614,18 +617,15 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
                 Log.DebugFormat("Received correct payload for the message {0}", nativeMessageId);
             }
 
-            if (receivedCloudEvent.TryGetValue(CloudEventJsonStructuredConstants.VersionProperty, out var version))
+            if (TryGetHeader(receivedCloudEvent, CloudEventJsonStructuredConstants.VersionProperty, out var versionValue))
             {
-                var versionValue = version.GetString();
-
                 if (versionValue != CloudEventJsonStructuredConstants.SupportedVersion)
                 {
                     metrics.VersionMismatch(CloudEventsMetrics.CloudEventTypes.JSON_STRUCTURED_PERMISSIVE, versionValue);
 
                     if (Log.IsWarnEnabled)
                     {
-                        Log.WarnFormat("Unexpected CloudEvent version property value {0} for message {1}",
-                            versionValue, receivedCloudEvent[CloudEventJsonStructuredConstants.IdProperty].GetString());
+                        Log.WarnFormat("Unexpected CloudEvent version property value {0} for message {1}", versionValue, nativeMessageId);
                     }
                 }
                 else
