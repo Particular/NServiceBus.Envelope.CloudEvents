@@ -51,19 +51,19 @@ class CloudEventAmqpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
         headersCopy[Headers.MessageId] = ExtractId(existingHeaders);
         if (Log.IsDebugEnabled)
         {
-            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.MessageId], CloudEventJsonStructuredConstants.IdProperty, nativeMessageId);
+            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.MessageId], CloudEventAmqpBinaryConstants.IdAttribute, nativeMessageId);
         }
 
         headersCopy[Headers.ReplyToAddress] = ExtractSource(existingHeaders);
         if (Log.IsDebugEnabled)
         {
-            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.ReplyToAddress], CloudEventJsonStructuredConstants.SourceProperty, nativeMessageId);
+            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.ReplyToAddress], CloudEventAmqpBinaryConstants.SourceAttribute, nativeMessageId);
         }
 
         headersCopy[Headers.EnclosedMessageTypes] = ExtractType(existingHeaders);
         if (Log.IsDebugEnabled)
         {
-            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.EnclosedMessageTypes], CloudEventJsonStructuredConstants.TypeProperty, nativeMessageId);
+            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.EnclosedMessageTypes], CloudEventAmqpBinaryConstants.TypeAttribute, nativeMessageId);
         }
 
         if (TryGetCloudEventHeader(existingHeaders, CloudEventAmqpBinaryConstants.TimeAttribute, out var time)
@@ -76,7 +76,7 @@ class CloudEventAmqpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
             headersCopy[Headers.TimeSent] = DateTimeOffsetHelper.ToWireFormattedString(DateTimeOffset.Parse(time, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
             if (Log.IsDebugEnabled)
             {
-                Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.TimeSent], CloudEventJsonStructuredConstants.TimeProperty, nativeMessageId);
+                Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.TimeSent], CloudEventAmqpBinaryConstants.TimeAttribute, nativeMessageId);
             }
         }
         else

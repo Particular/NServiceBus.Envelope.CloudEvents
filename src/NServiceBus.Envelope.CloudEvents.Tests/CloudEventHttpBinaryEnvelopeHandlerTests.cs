@@ -349,6 +349,27 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_leave_incoming_headers_unchanged_when_an_attribute_is_rejected()
+    {
+        var incomingHeaders = new Dictionary<string, string>
+        {
+            { "CE-ID", "C234" },
+            { "CE-SOURCE", "/mycontext" },
+            { "CE-TYPE", "com.example.someevent" },
+            { "CE-SUBJECT", "%C0%A0" }
+        };
+        var bodyWriter = new ArrayBufferWriter<byte>();
+
+        Assert.Throws<NotSupportedException>(() => EnvelopeHandler.UnwrapEnvelope(NativeMessageId, incomingHeaders, Body.Span, new ContextBag(), bodyWriter));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(incomingHeaders["CE-SUBJECT"], Is.EqualTo("%C0%A0"));
+            Assert.That(bodyWriter.WrittenCount, Is.Zero);
+        });
+    }
+
+    [Test]
     public void Should_return_null_without_decoding_when_a_required_attribute_is_missing()
     {
         NativeHeaders.Remove("ce-type");
