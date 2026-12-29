@@ -2,6 +2,7 @@
 
 using System.Buffers;
 using System.Globalization;
+using System.Text;
 using Extensibility;
 using Logging;
 
@@ -28,12 +29,16 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
         ReadOnlySpan<byte> incomingBody, ContextBag extensions, IBufferWriter<byte> bodyWriter)
     {
         var caseInsensitiveHeaders = ToCaseInsensitiveDictionary(incomingHeaders);
-        if (!IsValidMessage(nativeMessageId, caseInsensitiveHeaders))
+        if (!HasRequiredHeaders(nativeMessageId, caseInsensitiveHeaders))
         {
+            metrics.MessageInvalid(CloudEventsMetrics.CloudEventTypes.HTTP_BINARY);
             return null;
         }
 
         metrics.EnvelopeUnwrapped(CloudEventsMetrics.CloudEventTypes.HTTP_BINARY);
+        DecodeAttributeHeaders(nativeMessageId, caseInsensitiveHeaders);
+        RecordVersion(nativeMessageId, caseInsensitiveHeaders);
+
         bodyWriter.Write(incomingBody);
         return ExtractHeaders(nativeMessageId, caseInsensitiveHeaders);
     }
@@ -43,6 +48,131 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
             .ToDictionary(p => p.Key, p => p.Value,
                 StringComparer.OrdinalIgnoreCase);
 
+    void DecodeAttributeHeaders(string nativeMessageId, Dictionary<string, string> headers)
+    {
+        List<KeyValuePair<string, string>>? decodedHeaders = null;
+
+        foreach (var (name, value) in headers)
+        {
+            if (!name.StartsWith(CloudEventHttpBinaryConstants.HeaderPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            string decoded;
+            try
+            {
+                decoded = DecodeHeaderValue(value);
+            }
+            catch (FormatException e)
+            {
+                if (Log.IsWarnEnabled)
+                {
+                    Log.WarnFormat("Message {0} has an invalid encoded value in header {1}: {2}", nativeMessageId, name, e.Message);
+                }
+                metrics.MessageInvalid(CloudEventsMetrics.CloudEventTypes.HTTP_BINARY);
+                throw new NotSupportedException($"Message {nativeMessageId} has an invalid encoded value in header {name}", e);
+            }
+
+            if (!ReferenceEquals(decoded, value))
+            {
+                (decodedHeaders ??= []).Add(new(name, decoded));
+            }
+        }
+
+        if (decodedHeaders != null)
+        {
+            foreach (var (name, decoded) in decodedHeaders)
+            {
+                headers[name] = decoded;
+            }
+        }
+    }
+
+    // Decoding rules: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#3132-http-header-values
+    internal static string DecodeHeaderValue(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return value;
+        }
+
+        if (value.Contains('"'))
+        {
+            value = UnescapeQuotedStrings(value);
+        }
+
+        return value.Contains('%') ? PercentDecode(value) : value;
+    }
+
+    static string UnescapeQuotedStrings(string value)
+    {
+        var builder = new StringBuilder(value.Length);
+        var inQuotedString = false;
+
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+
+            if (c == '"')
+            {
+                inQuotedString = !inQuotedString;
+            }
+            else if (inQuotedString && c == '\\' && i + 1 < value.Length)
+            {
+                builder.Append(value[++i]);
+            }
+            else
+            {
+                builder.Append(c);
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    // Each run of consecutive %XY triplets is decoded as one UTF-8 sequence, so a character split across a run boundary is rejected as truncated.
+    static string PercentDecode(string value)
+    {
+        var builder = new StringBuilder(value.Length);
+        var bytes = new byte[value.Length / 3];
+        var i = 0;
+
+        while (i < value.Length)
+        {
+            if (value[i] != '%')
+            {
+                builder.Append(value[i++]);
+                continue;
+            }
+
+            var count = 0;
+            while (i < value.Length && value[i] == '%')
+            {
+                if (i + 2 >= value.Length || !byte.TryParse(value.AsSpan(i + 1, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var b))
+                {
+                    throw new FormatException($"'%' at position {i} is not followed by two hexadecimal digits.");
+                }
+
+                bytes[count++] = b;
+                i += 3;
+            }
+
+            try
+            {
+                builder.Append(StrictUtf8.GetString(bytes, 0, count));
+            }
+            catch (DecoderFallbackException e)
+            {
+                throw new FormatException("The percent-encoded bytes are not valid UTF-8.", e);
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     Dictionary<string, string> ExtractHeaders(string nativeMessageId, IDictionary<string, string> existingHeaders)
     {
         var headersCopy = existingHeaders.ToDictionary(k => k.Key, k => k.Value);
@@ -50,19 +180,19 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
         headersCopy[Headers.MessageId] = ExtractId(existingHeaders);
         if (Log.IsDebugEnabled)
         {
-            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.MessageId], CloudEventJsonStructuredConstants.IdProperty, nativeMessageId);
+            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.MessageId], CloudEventHttpBinaryConstants.IdProperty, nativeMessageId);
         }
 
         headersCopy[Headers.ReplyToAddress] = ExtractSource(existingHeaders);
         if (Log.IsDebugEnabled)
         {
-            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.ReplyToAddress], CloudEventJsonStructuredConstants.SourceProperty, nativeMessageId);
+            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.ReplyToAddress], CloudEventHttpBinaryConstants.SourceProperty, nativeMessageId);
         }
 
         headersCopy[Headers.EnclosedMessageTypes] = ExtractType(existingHeaders);
         if (Log.IsDebugEnabled)
         {
-            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.EnclosedMessageTypes], CloudEventJsonStructuredConstants.TypeProperty, nativeMessageId);
+            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.EnclosedMessageTypes], CloudEventHttpBinaryConstants.TypeProperty, nativeMessageId);
         }
 
         if (existingHeaders.TryGetValue(CloudEventHttpBinaryConstants.TimeProperty, out var time) && !string.IsNullOrEmpty(time) && time != CloudEventHttpBinaryConstants.NullLiteral)
@@ -74,7 +204,7 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
             headersCopy[Headers.TimeSent] = DateTimeOffsetHelper.ToWireFormattedString(DateTimeOffset.Parse(time, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
             if (Log.IsDebugEnabled)
             {
-                Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.TimeSent], CloudEventJsonStructuredConstants.TimeProperty, nativeMessageId);
+                Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.TimeSent], CloudEventHttpBinaryConstants.TimeProperty, nativeMessageId);
             }
         }
         else
@@ -119,14 +249,8 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
     static string ExtractHeader(IDictionary<string, string> existingHeaders, string property) =>
         existingHeaders[property];
 
-    bool IsValidMessage(string nativeMessageId, IDictionary<string, string> headers)
+    void RecordVersion(string nativeMessageId, IDictionary<string, string> headers)
     {
-        if (!HasRequiredHeaders(nativeMessageId, headers))
-        {
-            metrics.MessageInvalid(CloudEventsMetrics.CloudEventTypes.HTTP_BINARY);
-            return false;
-        }
-
         if (headers.TryGetValue(CloudEventHttpBinaryConstants.VersionProperty, out var version))
         {
             if (version != CloudEventHttpBinaryConstants.SupportedVersion)
@@ -153,8 +277,6 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
             }
             metrics.VersionMismatch(CloudEventsMetrics.CloudEventTypes.HTTP_BINARY, null);
         }
-
-        return true;
     }
 
     static bool HasRequiredHeaders(string nativeMessageId, IDictionary<string, string> incomingHeaders)

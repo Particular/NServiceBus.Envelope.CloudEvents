@@ -251,6 +251,151 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
         Assert.That(actual.Headers[Headers.ContentType], Is.EqualTo("application/vnd.example+xml"));
     }
 
+    [Test]
+    public void Should_percent_decode_the_mapped_attributes()
+    {
+        NativeHeaders["ce-id"] = "id%20%C3%A4";
+        NativeHeaders["ce-source"] = "/my%20context";
+        NativeHeaders["ce-type"] = "com.example.some%22event%22";
+        cloudEventsConfiguration.TypeMappings.Add("com.example.some\"event\"", [typeof(MyEvent)]);
+        EnvelopeHandler = new CloudEventHttpBinaryEnvelopeHandler(new(MeterFactory, TestEndpointName), cloudEventsConfiguration.Clone());
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(actual.Headers[Headers.MessageId], Is.EqualTo("id ä"));
+            Assert.That(actual.Headers[Headers.ReplyToAddress], Is.EqualTo("/my context"));
+            Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+        });
+    }
+
+    [Test]
+    public void Should_percent_decode_the_time_and_specversion()
+    {
+        NativeHeaders["ce-time"] = "2023-10-10T10:00:00%2B00:00";
+        NativeHeaders["ce-specversion"] = "%31.0";
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(actual.Headers[Headers.TimeSent], Is.EqualTo("2023-10-10 10:00:00:000000 Z"));
+            Assert.That(UnexpectedVersionCounter.GetMeasurementSnapshot(), Is.Empty);
+        });
+    }
+
+    [Test]
+    [TestCase("mynewfile.jpg", "mynewfile.jpg")]
+    [TestCase("my%20new%20file%20%C3%A4.jpg", "my new file ä.jpg")]
+    [TestCase("%F0%9F%98%80", "\U0001F600")]
+    [TestCase("100%25", "100%")]
+    [TestCase("%2541", "%41")]
+    [TestCase("%41%62c", "Abc")]
+    [TestCase("%c3%a4", "ä")]
+    [TestCase("a+b", "a+b")]
+    [TestCase("\"my new file.jpg\"", "my new file.jpg")]
+    [TestCase("\"a \\\"quoted\\\" \\\\ value\"", "a \"quoted\" \\ value")]
+    [TestCase("\"100%25\"", "100%")]
+    public void Should_decode_attribute_headers(string headerValue, string expected)
+    {
+        NativeHeaders["ce-subject"] = headerValue;
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(GetHeaderIgnoringCase(actual.Headers, "ce-subject"), Is.EqualTo(expected));
+    }
+
+    [Test]
+    [TestCase("%C0%A0", Description = "Overlong encoding of a space")]
+    [TestCase("%E2%82", Description = "Truncated sequence")]
+    [TestCase("%C3x%A4", Description = "Sequence interrupted by a literal character")]
+    [TestCase("%80", Description = "Continuation byte without a lead byte")]
+    [TestCase("%ED%A0%80", Description = "Encoded surrogate")]
+    [TestCase("%F4%90%80%80", Description = "Code point above U+10FFFF")]
+    [TestCase("%FF", Description = "Byte that never occurs in UTF-8")]
+    [TestCase("100%", Description = "Trailing percent")]
+    [TestCase("100%4", Description = "Percent followed by one digit")]
+    [TestCase("%ZZ", Description = "Percent followed by non-hex characters")]
+    [TestCase("%+1", Description = "Percent followed by a sign")]
+    [TestCase("\"100%\"", Description = "Malformed percent inside a quoted string")]
+    public void Should_throw_and_record_invalid_message_metric_when_an_attribute_header_is_not_valid(string headerValue)
+    {
+        NativeHeaders["ce-subject"] = headerValue;
+
+        var exception = Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
+
+        var invalidMessageCounterSnapshot = InvalidMessageCounter.GetMeasurementSnapshot();
+        Assert.Multiple(() =>
+        {
+            Assert.That(AttemptCounter.GetMeasurementSnapshot().Count, Is.EqualTo(1));
+            Assert.That(exception!.Message, Does.Contain("CE-SUBJECT"));
+            Assert.That(exception.InnerException, Is.InstanceOf<FormatException>());
+            Assert.That(invalidMessageCounterSnapshot.Count, Is.EqualTo(1));
+            Assert.That(invalidMessageCounterSnapshot[0].Tags["nservicebus.envelope.cloud_events.received.envelope_type"],
+                Is.EqualTo(CloudEventsMetrics.CloudEventTypes.HTTP_BINARY));
+        });
+    }
+
+    [Test]
+    [TestCase("ce-id")]
+    [TestCase("ce-source")]
+    [TestCase("ce-type")]
+    public void Should_throw_when_a_required_attribute_is_not_valid_utf8(string property)
+    {
+        NativeHeaders[property] = "%C0%A0";
+
+        Assert.Throws<NotSupportedException>(() => RunEnvelopHandlerTest());
+    }
+
+    [Test]
+    public void Should_leave_incoming_headers_unchanged_when_an_attribute_is_rejected()
+    {
+        var incomingHeaders = new Dictionary<string, string>
+        {
+            { "CE-ID", "C234" },
+            { "CE-SOURCE", "/mycontext" },
+            { "CE-TYPE", "com.example.someevent" },
+            { "CE-SUBJECT", "%C0%A0" }
+        };
+        var bodyWriter = new ArrayBufferWriter<byte>();
+
+        Assert.Throws<NotSupportedException>(() => EnvelopeHandler.UnwrapEnvelope(NativeMessageId, incomingHeaders, Body.Span, new ContextBag(), bodyWriter));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(incomingHeaders["CE-SUBJECT"], Is.EqualTo("%C0%A0"));
+            Assert.That(bodyWriter.WrittenCount, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void Should_return_null_without_decoding_when_a_required_attribute_is_missing()
+    {
+        NativeHeaders.Remove("ce-type");
+        NativeHeaders["ce-subject"] = "%C0%A0";
+
+        Assert.That(RunEnvelopHandlerTest(), Is.Null);
+    }
+
+    [Test]
+    public void Should_not_decode_headers_without_the_attribute_prefix()
+    {
+        NativeHeaders["Content-Type"] = "application/json; name=\"a%20b\"";
+        NativeHeaders["subject"] = "my%20file";
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(actual.Headers[Headers.ContentType], Is.EqualTo("application/json; name=\"a%20b\""));
+            Assert.That(actual.Headers["subject"], Is.EqualTo("my%20file"));
+        });
+    }
+
+    static string GetHeaderIgnoringCase(Dictionary<string, string> headers, string name) =>
+        headers.Single(h => string.Equals(h.Key, name, StringComparison.OrdinalIgnoreCase)).Value;
+
     (Dictionary<string, string> headers, ReadOnlyMemory<byte> body)? RunEnvelopHandlerTest()
     {
         var bodyWriter = new ArrayBufferWriter<byte>();
