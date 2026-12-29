@@ -12,10 +12,12 @@ The default order is JSON structured, HTTP binary, AMQP binary ([`EnvelopeUnwrap
 
 | Handler | Recognizes a message when | Invalid CloudEvent |
 |---|---|---|
-| [JSON structured][ce-json], strict (default) | Any header in the configured content type header list contains `application/cloudevents+json`. The header name and the value are matched case-insensitively. | Throws when the body is not a JSON object, or when `id`, `source`, `type`, or both `data` and `data_base64` are missing |
-| JSON structured, permissive | The configured `ShouldUnwrapInPermissiveMode` predicate accepts the transport headers, and the body parses as a JSON object with a `type` property | Returns `null`, so the next handler is tried |
+| [JSON structured][ce-json], strict (default) | Any header in the configured content type header list contains `application/cloudevents+json`. The header name and the value are matched case-insensitively. | Throws when the body is not a JSON object, when `id`, `source`, or `type` is missing, or when the data content is invalid as described below |
+| JSON structured, permissive | The configured `ShouldUnwrapInPermissiveMode` predicate accepts the transport headers, and the body parses as a JSON object with a `type` property | Returns `null`, so the next handler is tried. This includes invalid data content as described below |
 | [HTTP binary][ce-http-binary] | Headers `ce-id`, `ce-source`, and `ce-type` are present, case insensitive | Recognition fails and the handler returns `null` |
 | [AMQP binary][ce-amqp-binary] | `id`, `source`, and `type` are present under the `cloudEvents:` or `cloudEvents_` prefix, case insensitive | Recognition fails and the handler returns `null` |
+
+The JSON structured handler treats the data content as invalid when both `data` and a non-null `data_base64` are present, when a non-null `data_base64` is not a base64 string, when `datacontenttype` is present and is not a string or `null`, or when `data` is not a string, including `null`, and `datacontenttype` does not declare JSON (see [Body extraction](#body-extraction)).
 
 A handler that has recognized a message can still throw, for example when `time` is not a valid timestamp. Core then tries the next handler, as described above.
 
@@ -57,7 +59,12 @@ The binary handlers pass the body through unchanged. The structured handler writ
 
 - the decoded `data_base64` value, when present;
 - the `data` string as UTF-8 text, when `datacontenttype` is present and does not declare JSON;
-- the raw JSON of `data` otherwise, which for a string value is the quoted token as the envelope carried it.
+- the raw JSON of `data` otherwise, which for a string value is the quoted token as the envelope carried it, and for a `null` value is `null`;
+- an empty body when the event has neither `data` nor a non-null `data_base64`.
+
+A `null` `datacontenttype` counts as missing.
+
+[`data` is optional](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#event-data), and the [JSON event format][ce-json-data] treats a `null` `data` as an explicit `null` payload, distinct from a missing `data`. The handler unwraps both, and the two bodies keep them apart. Core deserializes an empty body only when the serializer it selects sets `IMessageSerializer.SupportsZeroLengthMessages`. Otherwise, Core skips deserialization and no handler runs for an event without data ([NServiceBus: the body buffer](https://github.com/Particular/NServiceBus/blob/master/docs/envelope-handlers.md#the-body-buffer)).
 
 As the [JSON event format][ce-json-data] defines, `datacontenttype` declares JSON when its media type, stripped of parameters, has a subtype of `json` or a subtype that ends with `+json`, for example `application/json; charset=utf-8` or `application/vnd.example+json`. The comparison ignores case, because media types are case-insensitive.
 
