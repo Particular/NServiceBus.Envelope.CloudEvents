@@ -1,3 +1,4 @@
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("NServiceBus.Envelope.CloudEvents.Benchmarks")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("NServiceBus.Envelope.CloudEvents.Tests")]
 namespace NServiceBus
 {
@@ -7,6 +8,11 @@ namespace NServiceBus
         {
             public NServiceBus.Envelope.CloudEvents.CloudEventsConfiguration EnableCloudEvents() { }
         }
+    }
+    public static class CloudEventsOptionsExtensions
+    {
+        public static void DoNotWrapAsCloudEvent(this NServiceBus.Extensibility.ExtendableOptions options) { }
+        public static void WrapAsCloudEvent(this NServiceBus.Extensibility.ExtendableOptions options) { }
     }
 }
 namespace NServiceBus.Envelope.CloudEvents
@@ -30,7 +36,23 @@ namespace NServiceBus.Envelope.CloudEvents
     {
         public CloudEventsConfiguration() { }
         public NServiceBus.Envelope.CloudEvents.EnvelopeUnwrappers EnvelopeUnwrappers { get; }
+        public NServiceBus.Envelope.CloudEvents.CloudEventsSendingConfiguration Sending { get; }
         public System.Collections.Generic.Dictionary<string, System.Type[]> TypeMappings { get; }
+    }
+    public static class CloudEventsIncomingFormat
+    {
+        public const string AmqpBinary = "amqp-binary";
+        public const string HeaderName = "NServiceBus.Envelope.CloudEvents.IncomingFormat";
+        public const string HttpBinary = "http-binary";
+        public const string JsonStructured = "json-structured";
+    }
+    public class CloudEventsSendingConfiguration
+    {
+        public string? Source { get; set; }
+        public bool WrapByDefault { get; set; }
+        public void MapOutgoingType(System.Type messageType, string cloudEventType) { }
+        public void WrapDestination(string transportAddress, bool wrap = true) { }
+        public void WrapMessageType(System.Type messageType, bool wrap = true) { }
     }
     public abstract class EnvelopeUnwrapper
     {

@@ -16,7 +16,13 @@ public class ConfigureEndpointAcceptanceTestingTransportWithCloudEvents(
     public Task Configure(string endpointName, EndpointConfiguration configuration, RunSettings settings,
         PublisherMetadata publisherMetadata)
     {
-        configuration.EnableCloudEvents();
+        var cloudEvents = configuration.EnableCloudEvents();
+
+        // Spike only: runs the shared Core scenarios with every send and publish wrapped.
+        if (Environment.GetEnvironmentVariable("CLOUDEVENTS_SPIKE_SENDING") == "wrap-all")
+        {
+            cloudEvents.Sending.WrapByDefault = true;
+        }
         return transport.Configure(endpointName, configuration, settings, publisherMetadata);
     }
 }
