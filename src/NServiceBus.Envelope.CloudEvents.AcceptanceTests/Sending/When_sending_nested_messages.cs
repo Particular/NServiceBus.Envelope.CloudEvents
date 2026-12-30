@@ -40,7 +40,7 @@ public class When_sending_nested_messages : NServiceBusAcceptanceTest
         public Sender() =>
             EndpointSetup<DefaultServer>((c, r) =>
             {
-                var sending = c.EnableCloudEventsSending();
+                var sending = c.CloudEventsSending();
                 sending.WrapByDefault = true;
                 sending.WrapMessageType(typeof(NotWrappedByRule), wrap: false);
                 c.RecordDispatchedOperations((Context)r.ScenarioContext, Conventions.EndpointNamingConvention(typeof(Sender)));

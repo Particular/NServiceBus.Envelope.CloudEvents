@@ -32,8 +32,7 @@ class CloudEventStructuredWrapperTests
 
     static CloudEventsSendingConfiguration Sending(CloudEventsConfiguration receiving)
     {
-        var sending = receiving.EnableSending();
-        return sending.Freeze(receiving);
+        return receiving.Sending.Freeze(receiving);
     }
 
     static void Wrap(OutgoingMessage message, CloudEventsConfiguration receiving) =>

@@ -103,7 +103,7 @@ public class When_publishing_wrapped_event : NServiceBusAcceptanceTest
             {
                 var testContext = (Context)r.ScenarioContext;
                 UseMessageDrivenPubSubIfRequested(c, testContext, isPublisher: true);
-                c.EnableCloudEventsSending().WrapByDefault = true;
+                c.CloudEventsSending().WrapByDefault = true;
                 c.OnEndpointSubscribed<Context>((_, ctx) => ctx.OnSubscribed());
                 c.Pipeline.Register(new AfterWrapperStep("CountWrappedRoutingContexts", typeof(CountWrapped), _ => new CountWrapped(testContext)));
             }, metadata => metadata.RegisterSelfAsPublisherFor<OrderPlaced>(this));

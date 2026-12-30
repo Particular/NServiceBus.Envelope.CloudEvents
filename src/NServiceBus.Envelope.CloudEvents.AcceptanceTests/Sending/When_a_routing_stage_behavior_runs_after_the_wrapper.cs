@@ -55,7 +55,7 @@ public class When_a_routing_stage_behavior_runs_after_the_wrapper : NServiceBusA
             EndpointSetup<DefaultServer>((c, r) =>
             {
                 var testContext = (Context)r.ScenarioContext;
-                c.EnableCloudEventsSending().WrapByDefault = true;
+                c.CloudEventsSending().WrapByDefault = true;
                 c.ConfigureRouting().RouteToEndpoint(typeof(Ping), typeof(Receiver));
                 c.Pipeline.Register(new UnorderedBehavior(testContext), "Registered without ordering");
                 c.Pipeline.Register(new AfterWrapperStep("ChangeAfterWrap", typeof(ChangeAfterWrap), _ => new ChangeAfterWrap(testContext)));

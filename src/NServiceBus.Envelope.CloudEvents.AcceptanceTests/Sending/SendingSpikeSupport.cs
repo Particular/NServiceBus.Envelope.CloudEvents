@@ -42,7 +42,7 @@ static class SendingSpikeExtensions
 {
     extension(EndpointConfiguration configuration)
     {
-        public CloudEventsSendingConfiguration EnableCloudEventsSending() => configuration.GetCloudEventsConfiguration().EnableSending();
+        public CloudEventsSendingConfiguration CloudEventsSending() => configuration.GetCloudEventsConfiguration().Sending;
 
         public void RecordDispatchedOperations(SendingSpikeContext context, string endpoint) =>
             configuration.Pipeline.Register(new RecordDispatchedOperations(context, endpoint), "Records dispatched operations for the spike tests");

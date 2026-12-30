@@ -7,7 +7,7 @@ using EndpointTemplates;
 using NServiceBus.Envelope.CloudEvents;
 using NUnit.Framework;
 
-// Q7: the responder has no rules and no default. A reply to a CloudEvent is wrapped because of the marker header; a reply to a regular message is not.
+// Q7: the responder configures nothing for sending. A reply to a CloudEvent is wrapped because of the marker header; a reply to a regular message is not.
 public class When_replying_to_incoming_message : NServiceBusAcceptanceTest
 {
     [Test]
@@ -45,12 +45,7 @@ public class When_replying_to_incoming_message : NServiceBusAcceptanceTest
 
     public class Requester : EndpointConfigurationBuilder
     {
-        public Requester() =>
-            EndpointSetup<DefaultServer>(c =>
-            {
-                _ = c.EnableCloudEventsSending();
-                c.ConfigureRouting().RouteToEndpoint(typeof(Ask), typeof(Responder));
-            });
+        public Requester() => EndpointSetup<DefaultServer>(c => c.ConfigureRouting().RouteToEndpoint(typeof(Ask), typeof(Responder)));
 
         [Handler]
         public class Handler(Context testContext) : IHandleMessages<Answer>
@@ -65,7 +60,7 @@ public class When_replying_to_incoming_message : NServiceBusAcceptanceTest
 
     public class Responder : EndpointConfigurationBuilder
     {
-        public Responder() => EndpointSetup<DefaultServer>(c => c.EnableCloudEventsSending());
+        public Responder() => EndpointSetup<DefaultServer>();
 
         [Handler]
         public class Handler : IHandleMessages<Ask>

@@ -39,15 +39,14 @@ public class CloudEventsConfiguration
             ?? DefaultContentTypeHeaders;
         ShouldUnwrapInPermissiveMode = jsonStructured?.ShouldUnwrapInPermissiveMode
             ?? CloudEventJsonStructuredEnvelopeUnwrapper.DefaultShouldUnwrapInPermissiveMode;
-        Sending = source.Sending?.Freeze(this);
+        Sending = source.Sending.Freeze(this);
     }
 
     /// <summary>
-    /// Spike only, not a supported API. Enables sending JSON structured CloudEvents and returns its configuration.
+    /// Spike only, not a supported API. Configures which outgoing messages are sent as JSON structured CloudEvents.
+    /// Replies to an incoming CloudEvent are sent as CloudEvents unless their options say otherwise.
     /// </summary>
-    public CloudEventsSendingConfiguration EnableSending() => Sending ??= new CloudEventsSendingConfiguration();
-
-    internal CloudEventsSendingConfiguration? Sending { get; private set; }
+    public CloudEventsSendingConfiguration Sending { get; } = new();
 
     /// <summary>
     /// Specify type mappings. Allows the user to map string values from the `type` property in incoming cloud events to a type string that NServiceBus expects.

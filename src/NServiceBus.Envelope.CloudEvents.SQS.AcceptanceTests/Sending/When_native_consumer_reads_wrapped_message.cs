@@ -93,7 +93,6 @@ public class When_native_consumer_reads_wrapped_message : NServiceBusAcceptanceT
             var transport = ConfigureEndpointSqsTransport.PrepareSqsTransport();
             transport.DoNotWrapOutgoingMessages = ((Context)r.ScenarioContext).DoNotWrapOutgoingMessages;
             _ = c.UseTransport(transport);
-            _ = c.GetCloudEventsConfiguration().EnableSending();
         });
     }
 

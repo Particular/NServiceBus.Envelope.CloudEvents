@@ -38,7 +38,7 @@ public class When_mutator_replaces_message_type : NServiceBusAcceptanceTest
         public Sender() =>
             EndpointSetup<DefaultServer>(c =>
             {
-                var sending = c.EnableCloudEventsSending();
+                var sending = c.CloudEventsSending();
                 sending.WrapMessageType(typeof(OriginalMessage), wrap: false);
                 sending.WrapMessageType(typeof(ReplacementMessage));
                 sending.MapOutgoingType(typeof(ReplacementMessage), "com.example.replacement");

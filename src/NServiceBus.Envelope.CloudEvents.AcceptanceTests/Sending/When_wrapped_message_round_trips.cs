@@ -74,7 +74,7 @@ public class When_wrapped_message_round_trips : NServiceBusAcceptanceTest
             EndpointSetup<DefaultServer>((c, r) =>
             {
                 var testContext = (Context)r.ScenarioContext;
-                c.EnableCloudEventsSending().WrapDestination(Conventions.EndpointNamingConvention(typeof(Receiver)));
+                c.CloudEventsSending().WrapDestination(Conventions.EndpointNamingConvention(typeof(Receiver)));
                 c.ConfigureRouting().RouteToEndpoint(typeof(Ping), typeof(Receiver));
                 c.RecordDispatchedOperations(testContext, Conventions.EndpointNamingConvention(typeof(Sender)));
                 c.Pipeline.Register(new AfterWrapperStep("RecordSenderTrace", typeof(RecordSenderTrace), _ => new RecordSenderTrace(testContext)));

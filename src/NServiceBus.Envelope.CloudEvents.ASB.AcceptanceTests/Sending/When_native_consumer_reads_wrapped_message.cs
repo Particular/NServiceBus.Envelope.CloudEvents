@@ -90,7 +90,7 @@ public class When_native_consumer_reads_wrapped_message : NServiceBusAcceptanceT
 
     public class Sender : EndpointConfigurationBuilder
     {
-        public Sender() => EndpointSetup<DefaultServer>(c => c.GetCloudEventsConfiguration().EnableSending());
+        public Sender() => EndpointSetup<DefaultServer>();
     }
 
     public class Ping : ICommand

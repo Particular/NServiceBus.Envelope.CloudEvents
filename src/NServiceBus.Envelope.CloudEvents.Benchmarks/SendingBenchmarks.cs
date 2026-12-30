@@ -23,13 +23,11 @@ public class SendingBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        var receiving = new CloudEventsConfiguration();
-        _ = receiving.EnableSending();
-        var noWrap = receiving.Clone().Sending!;
+        var noWrap = new CloudEventsConfiguration().Clone().Sending;
 
         var wrapping = new CloudEventsConfiguration();
-        wrapping.EnableSending().WrapByDefault = true;
-        var wrap = wrapping.Clone().Sending!;
+        wrapping.Sending.WrapByDefault = true;
+        var wrap = wrapping.Clone().Sending;
 
         noWrapDecision = new RecordWrapDecisionBehavior(noWrap);
         noWrapWrapper = new CloudEventStructuredWrapperBehavior(noWrap, "Sales");
@@ -39,10 +37,10 @@ public class SendingBenchmarks
 
     // The behaviors complete synchronously, so the benchmarks wait on the returned tasks without an async state machine.
     [Benchmark(Baseline = true)]
-    public object WithoutSending() => CreateContexts();
+    public object ContextSetupOnly() => CreateContexts();
 
     [Benchmark]
-    public object SendingEnabledNotWrapped()
+    public object NotWrapped()
     {
         var (physical, routing) = CreateContexts();
         noWrapDecision.Invoke(physical, () => Completed).GetAwaiter().GetResult();

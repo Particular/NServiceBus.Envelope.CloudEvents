@@ -55,7 +55,7 @@ public class When_outbox_replays_wrapped_operation : NServiceBusAcceptanceTest
                 c.ConfigureTransport().TransportTransactionMode = TransportTransactionMode.ReceiveOnly;
                 c.EnableOutbox();
                 c.Recoverability().Immediate(i => i.NumberOfRetries(1));
-                c.EnableCloudEventsSending().WrapMessageType(typeof(OrderPlaced));
+                c.CloudEventsSending().WrapMessageType(typeof(OrderPlaced));
                 c.ConfigureRouting().RouteToEndpoint(typeof(OrderPlaced), typeof(Downstream));
                 c.RecordDispatchedOperations(testContext, Conventions.EndpointNamingConvention(typeof(OutboxEndpoint)));
                 c.Pipeline.Register(new FailFirstBatchDispatch(testContext), "Fails the first batch dispatch after the outbox stored the operations");

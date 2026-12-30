@@ -71,7 +71,7 @@ public class When_wrapping_by_default_and_infrastructure_copies_are_dispatched :
         public Sender() =>
             EndpointSetup<DefaultServer>((c, r) =>
             {
-                c.EnableCloudEventsSending().WrapByDefault = true;
+                c.CloudEventsSending().WrapByDefault = true;
                 c.RecordDispatchedOperations((Context)r.ScenarioContext, Conventions.EndpointNamingConvention(typeof(Sender)));
                 c.AuditProcessedMessagesTo<AuditSpy>();
                 c.SendFailedMessagesTo<ErrorSpy>();
