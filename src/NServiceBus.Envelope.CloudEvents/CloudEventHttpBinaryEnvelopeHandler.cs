@@ -1,6 +1,7 @@
 ﻿namespace NServiceBus.Envelope.CloudEvents;
 
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using Extensibility;
@@ -24,10 +25,6 @@ class CloudEventHttpBinaryConstants
 class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEventsConfiguration config) : IEnvelopeHandler
 {
     static readonly ILog Log = LogManager.GetLogger<CloudEventHttpBinaryEnvelopeHandler>();
-
-    readonly string[] messageTypeHeaderNames = config.MessageTypeAttributes
-        .Select(name => CloudEventHttpBinaryConstants.HeaderPrefix + name)
-        .ToArray();
 
     public Dictionary<string, string>? UnwrapEnvelope(string nativeMessageId, IDictionary<string, string> incomingHeaders,
         ReadOnlySpan<byte> incomingBody, ContextBag extensions, IBufferWriter<byte> bodyWriter)
@@ -193,10 +190,11 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
             Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.ReplyToAddress], CloudEventHttpBinaryConstants.SourceProperty, nativeMessageId);
         }
 
-        headersCopy[Headers.EnclosedMessageTypes] = ExtractType(existingHeaders);
+        var messageType = ExtractType(existingHeaders);
+        headersCopy[Headers.EnclosedMessageTypes] = messageType.Value;
         if (Log.IsDebugEnabled)
         {
-            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.EnclosedMessageTypes], CloudEventHttpBinaryConstants.TypeProperty, nativeMessageId);
+            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", messageType.Value, messageType.Source, nativeMessageId);
         }
 
         if (existingHeaders.TryGetValue(CloudEventHttpBinaryConstants.TimeProperty, out var time) && !string.IsNullOrEmpty(time) && time != CloudEventHttpBinaryConstants.NullLiteral)
@@ -238,25 +236,32 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
         return headersCopy;
     }
 
-    string ExtractType(IDictionary<string, string> existingHeaders)
+    (string Value, string Source) ExtractType(IDictionary<string, string> existingHeaders)
     {
         var cloudEventType = ExtractHeader(existingHeaders, CloudEventHttpBinaryConstants.TypeProperty);
-        return config.GetEnclosedMessageTypes(cloudEventType, TryGetMessageTypeAttribute(existingHeaders));
+
+        return TryGetMessageTypeAttribute(existingHeaders, out var attribute, out var value)
+            ? (value, CloudEventHttpBinaryConstants.HeaderPrefix + attribute)
+            : (config.GetEnclosedMessageTypes(cloudEventType, null), CloudEventHttpBinaryConstants.TypeProperty);
     }
 
-    string? TryGetMessageTypeAttribute(IDictionary<string, string> headers)
+    bool TryGetMessageTypeAttribute(IDictionary<string, string> headers, [MaybeNullWhen(false)] out string attribute, [MaybeNullWhen(false)] out string value)
     {
-        foreach (var headerName in messageTypeHeaderNames)
+        foreach (var candidate in config.MessageTypeAttributes)
         {
-            if (headers.TryGetValue(headerName, out var value)
-                && !string.IsNullOrWhiteSpace(value)
-                && value != CloudEventHttpBinaryConstants.NullLiteral)
+            if (headers.TryGetValue(CloudEventHttpBinaryConstants.HeaderPrefix + candidate, out var found)
+                && !string.IsNullOrWhiteSpace(found)
+                && found != CloudEventHttpBinaryConstants.NullLiteral)
             {
-                return value;
+                attribute = candidate;
+                value = found;
+                return true;
             }
         }
 
-        return null;
+        attribute = null;
+        value = null;
+        return false;
     }
 
     static string ExtractId(IDictionary<string, string> existingHeaders) =>

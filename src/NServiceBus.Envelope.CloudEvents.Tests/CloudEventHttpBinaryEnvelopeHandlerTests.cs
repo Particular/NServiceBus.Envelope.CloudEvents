@@ -492,9 +492,35 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
         Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo("Some.Namespace.My+Type, Some.Assembly"));
     }
 
+    [Test]
+    [TestCase("%20")]
+    [TestCase("%20%20")]
+    public void Should_skip_a_configured_attribute_that_decodes_to_blank_and_use_the_next_one(string value)
+    {
+        NativeHeaders["ce-topic"] = value;
+        NativeHeaders["ce-fullyqualifiedtype"] = "Some.Namespace.MyType, Some.Assembly";
+        UseMessageTypeAttributes("topic", "fullyqualifiedtype");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo("Some.Namespace.MyType, Some.Assembly"));
+    }
+
+    [Test]
+    public void Should_use_a_decoded_assembly_qualified_name_from_the_configured_attribute()
+    {
+        NativeHeaders["ce-fullyqualifiedtype"] = "Some%2ENamespace%2EMyType,%20Some%2EAssembly";
+        UseMessageTypeAttributes("fullyqualifiedtype");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo("Some.Namespace.MyType, Some.Assembly"));
+    }
+
     void UseMessageTypeAttributes(params string[] attributes)
     {
-        cloudEventsConfiguration.MessageTypeAttributes = attributes;
+        cloudEventsConfiguration.MessageTypeAttributes.Clear();
+        cloudEventsConfiguration.MessageTypeAttributes.AddRange(attributes);
         EnvelopeHandler = new CloudEventHttpBinaryEnvelopeHandler(new(MeterFactory, TestEndpointName), cloudEventsConfiguration.Clone());
     }
 

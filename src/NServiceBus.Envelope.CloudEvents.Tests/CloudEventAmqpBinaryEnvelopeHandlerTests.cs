@@ -395,7 +395,8 @@ class CloudEventAmqpBinaryEnvelopeHandlerTests
 
     void UseMessageTypeAttributes(params string[] attributes)
     {
-        cloudEventsConfiguration.MessageTypeAttributes = attributes;
+        cloudEventsConfiguration.MessageTypeAttributes.Clear();
+        cloudEventsConfiguration.MessageTypeAttributes.AddRange(attributes);
         EnvelopeHandler = new CloudEventAmqpBinaryEnvelopeHandler(new(MeterFactory, TestEndpointName), cloudEventsConfiguration.Clone());
     }
 

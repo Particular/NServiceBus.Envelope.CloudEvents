@@ -829,7 +829,8 @@ class PermissiveCloudEventJsonStructuredEnvelopeHandlerTests
 
     void UseMessageTypeAttributes(params string[] attributes)
     {
-        cloudEventsConfiguration.MessageTypeAttributes = attributes;
+        cloudEventsConfiguration.MessageTypeAttributes.Clear();
+        cloudEventsConfiguration.MessageTypeAttributes.AddRange(attributes);
         EnvelopeHandler = new CloudEventJsonStructuredEnvelopeHandler(new(MeterFactory, TestEndpointName), cloudEventsConfiguration.Clone());
     }
 

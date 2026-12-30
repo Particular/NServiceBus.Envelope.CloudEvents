@@ -25,12 +25,6 @@ class CloudEventAmqpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
 {
     static readonly ILog Log = LogManager.GetLogger<CloudEventAmqpBinaryEnvelopeHandler>();
 
-    // Prefixes applied ahead of time so the unwrap path builds no keys. Grouped per attribute so the first prefix
-    // carrying the attribute decides it, the same way every other AMQP attribute is read.
-    readonly string[][] messageTypeHeaderNames = config.MessageTypeAttributes
-        .Select(attribute => CloudEventAmqpBinaryConstants.HeaderPrefixes.Select(prefix => prefix + attribute).ToArray())
-        .ToArray();
-
     public Dictionary<string, string>? UnwrapEnvelope(string nativeMessageId, IDictionary<string, string> incomingHeaders,
         ReadOnlySpan<byte> incomingBody, ContextBag extensions, IBufferWriter<byte> bodyWriter)
     {
@@ -66,10 +60,11 @@ class CloudEventAmqpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
             Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.ReplyToAddress], CloudEventAmqpBinaryConstants.SourceAttribute, nativeMessageId);
         }
 
-        headersCopy[Headers.EnclosedMessageTypes] = ExtractType(existingHeaders);
+        var messageType = ExtractType(existingHeaders);
+        headersCopy[Headers.EnclosedMessageTypes] = messageType.Value;
         if (Log.IsDebugEnabled)
         {
-            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.EnclosedMessageTypes], CloudEventAmqpBinaryConstants.TypeAttribute, nativeMessageId);
+            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", messageType.Value, messageType.Source, nativeMessageId);
         }
 
         if (TryGetCloudEventHeader(existingHeaders, CloudEventAmqpBinaryConstants.TimeAttribute, out var time)
@@ -114,34 +109,32 @@ class CloudEventAmqpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
 
     static string ExtractId(IDictionary<string, string> existingHeaders) => ExtractHeader(existingHeaders, CloudEventAmqpBinaryConstants.IdAttribute);
 
-    string ExtractType(IDictionary<string, string> existingHeaders)
+    (string Value, string Source) ExtractType(IDictionary<string, string> existingHeaders)
     {
         var cloudEventType = ExtractHeader(existingHeaders, CloudEventAmqpBinaryConstants.TypeAttribute);
-        return config.GetEnclosedMessageTypes(cloudEventType, TryGetMessageTypeAttribute(existingHeaders));
+
+        return TryGetMessageTypeAttribute(existingHeaders, out var attribute, out var value)
+            ? (value, attribute)
+            : (config.GetEnclosedMessageTypes(cloudEventType, null), CloudEventAmqpBinaryConstants.TypeAttribute);
     }
 
-    string? TryGetMessageTypeAttribute(IDictionary<string, string> headers)
+    bool TryGetMessageTypeAttribute(IDictionary<string, string> headers, [MaybeNullWhen(false)] out string attribute, [MaybeNullWhen(false)] out string value)
     {
-        foreach (var candidateNames in messageTypeHeaderNames)
+        foreach (var candidate in config.MessageTypeAttributes)
         {
-            foreach (var name in candidateNames)
+            if (TryGetCloudEventHeader(headers, candidate, out var found)
+                && !string.IsNullOrWhiteSpace(found)
+                && found != CloudEventAmqpBinaryConstants.NullLiteral)
             {
-                if (!headers.TryGetValue(name, out var value))
-                {
-                    continue;
-                }
-
-                if (!string.IsNullOrWhiteSpace(value) && value != CloudEventAmqpBinaryConstants.NullLiteral)
-                {
-                    return value;
-                }
-
-                // The attribute was found under this prefix, so the later prefix does not get to supply it.
-                break;
+                attribute = candidate;
+                value = found;
+                return true;
             }
         }
 
-        return null;
+        attribute = null;
+        value = null;
+        return false;
     }
 
     static string ExtractSource(IDictionary<string, string> existingHeaders) => ExtractHeader(existingHeaders, CloudEventAmqpBinaryConstants.SourceAttribute);

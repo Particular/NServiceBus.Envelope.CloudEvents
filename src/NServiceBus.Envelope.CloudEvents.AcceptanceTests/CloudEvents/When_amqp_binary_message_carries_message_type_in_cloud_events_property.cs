@@ -38,7 +38,7 @@ public class When_amqp_binary_message_carries_message_type_in_cloud_events_prope
         public Endpoint() =>
             EndpointSetup<DefaultServer>(c =>
             {
-                c.GetCloudEventsConfiguration().MessageTypeAttributes = MessageTypeAttributes;
+                c.GetCloudEventsConfiguration().MessageTypeAttributes.AddRange(MessageTypeAttributes);
                 c.Pipeline.Register(new CloudEventsHeadersBehavior(), "Replaces NServiceBus headers with the CloudEvents AMQP binary properties");
             });
 

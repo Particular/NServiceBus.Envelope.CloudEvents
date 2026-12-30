@@ -46,7 +46,7 @@ public class When_json_structured_message_carries_message_type_in_extension_attr
         public Endpoint() =>
             EndpointSetup<DefaultServer>(c =>
             {
-                c.GetCloudEventsConfiguration().MessageTypeAttributes = MessageTypeAttributes;
+                c.GetCloudEventsConfiguration().MessageTypeAttributes.AddRange(MessageTypeAttributes);
                 c.Pipeline.Register(new CloudEventsHeadersBehavior(), "Replaces NServiceBus headers with the CloudEvents content type");
             });
 

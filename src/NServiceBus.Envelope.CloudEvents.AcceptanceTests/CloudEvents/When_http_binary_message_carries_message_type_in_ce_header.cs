@@ -38,7 +38,7 @@ public class When_http_binary_message_carries_message_type_in_ce_header : NServi
         public Endpoint() =>
             EndpointSetup<DefaultServer>(c =>
             {
-                c.GetCloudEventsConfiguration().MessageTypeAttributes = MessageTypeAttributes;
+                c.GetCloudEventsConfiguration().MessageTypeAttributes.AddRange(MessageTypeAttributes);
                 c.Pipeline.Register(new CloudEventsHeadersBehavior(), "Replaces NServiceBus headers with the CloudEvents HTTP binary headers");
             });
 
