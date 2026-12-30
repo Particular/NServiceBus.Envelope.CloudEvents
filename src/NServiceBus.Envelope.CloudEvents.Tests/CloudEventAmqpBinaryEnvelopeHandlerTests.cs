@@ -292,6 +292,109 @@ class CloudEventAmqpBinaryEnvelopeHandlerTests
         Assert.That(actual.Headers[Headers.ContentType], Is.EqualTo("application/vnd.example+xml"));
     }
 
+    [Test]
+    public void Should_use_the_configured_attribute_instead_of_the_type_mapping()
+    {
+        NativeHeaders[$"{Prefix}fullyqualifiedtype"] = "Some.Namespace.MyType, Some.Assembly";
+        UseMessageTypeAttributes($"{Prefix}fullyqualifiedtype");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo("Some.Namespace.MyType, Some.Assembly"));
+    }
+
+    [Test]
+    public void Should_use_the_first_configured_attribute_the_message_carries()
+    {
+        NativeHeaders[$"{Prefix}fullyqualifiedtype"] = "Some.Namespace.MyType, Some.Assembly";
+        UseMessageTypeAttributes($"{Prefix}topic", $"{Prefix}fullyqualifiedtype");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo("Some.Namespace.MyType, Some.Assembly"));
+    }
+
+    [Test]
+    [TestCase("")]
+    [TestCase("   ")]
+    [TestCase("null")]
+    [TestCase(null)]
+    public void Should_skip_a_configured_attribute_that_carries_no_value_and_use_the_next_one(string? value)
+    {
+        NativeHeaders[$"{Prefix}topic"] = value;
+        NativeHeaders[$"{Prefix}fullyqualifiedtype"] = "Some.Namespace.MyType, Some.Assembly";
+        UseMessageTypeAttributes($"{Prefix}topic", $"{Prefix}fullyqualifiedtype");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo("Some.Namespace.MyType, Some.Assembly"));
+    }
+
+    [Test]
+    public void Should_not_add_a_prefix_to_the_configured_name()
+    {
+        NativeHeaders[$"{Prefix}fullyqualifiedtype"] = "Some.Namespace.MyType, Some.Assembly";
+        UseMessageTypeAttributes("fullyqualifiedtype");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+    }
+
+    [Test]
+    public void Should_prefer_an_earlier_configured_attribute_over_a_later_one()
+    {
+        NativeHeaders[$"{Prefix}topic"] = "Some.Namespace.FirstType, Some.Assembly";
+        NativeHeaders[$"{Prefix}fullyqualifiedtype"] = "Some.Namespace.SecondType, Some.Assembly";
+        UseMessageTypeAttributes($"{Prefix}topic", $"{Prefix}fullyqualifiedtype");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo("Some.Namespace.FirstType, Some.Assembly"));
+    }
+
+    [Test]
+    public void Should_fall_back_to_the_type_mapping_when_the_configured_attribute_is_missing()
+    {
+        UseMessageTypeAttributes($"{Prefix}fullyqualifiedtype");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+    }
+
+    [Test]
+    [TestCase("")]
+    [TestCase("   ")]
+    [TestCase("null")]
+    [TestCase(null)]
+    public void Should_fall_back_to_the_type_mapping_when_the_configured_attribute_carries_no_value(string? value)
+    {
+        NativeHeaders[$"{Prefix}fullyqualifiedtype"] = value;
+        UseMessageTypeAttributes($"{Prefix}fullyqualifiedtype");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+    }
+
+    [Test]
+    public void Should_ignore_the_attribute_when_the_feature_is_not_configured()
+    {
+        NativeHeaders[$"{Prefix}fullyqualifiedtype"] = "Some.Namespace.MyType";
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+    }
+
+    void UseMessageTypeAttributes(params string[] attributes)
+    {
+        cloudEventsConfiguration.MessageTypeAttributes.Clear();
+        cloudEventsConfiguration.MessageTypeAttributes.AddRange(attributes);
+        EnvelopeHandler = new CloudEventAmqpBinaryEnvelopeHandler(new(MeterFactory, TestEndpointName), cloudEventsConfiguration.Clone());
+    }
+
     (Dictionary<string, string> headers, ReadOnlyMemory<byte> body)? RunEnvelopHandlerTest()
     {
         var bodyWriter = new ArrayBufferWriter<byte>();

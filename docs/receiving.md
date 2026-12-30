@@ -39,7 +39,7 @@ All three handlers start from a copy of the transport headers and then set these
 |---|---|---|
 | [`id`][ce-id] | `NServiceBus.MessageId` | |
 | [`source`][ce-source] | `NServiceBus.ReplyToAddress` | Replies are not supported; see [below](#replies) |
-| [`type`][ce-type] | `NServiceBus.EnclosedMessageTypes` | Mapped through `TypeMappings`; see [Type mapping](#type-mapping) |
+| [`type`][ce-type] | `NServiceBus.EnclosedMessageTypes` | Mapped through `TypeMappings`, unless a configured attribute provides a usable value; see [Type mapping](#type-mapping) |
 | [`time`][ce-time] | `NServiceBus.TimeSent` | Converted to the NServiceBus wire format; skipped when missing, empty, or `null` |
 | [`datacontenttype`][ce-datacontenttype] | `NServiceBus.ContentType` | Structured mode reads the `datacontenttype` envelope property and defaults to `application/json` when missing, which replaces `application/cloudevents+json`. Binary modes read the transport `Content-Type` header; see [below](#content-type-in-binary-modes) |
 
@@ -81,6 +81,26 @@ Core then deserializes the body with the serializer selected from `NServiceBus.C
 The handlers write the mapped types to `NServiceBus.EnclosedMessageTypes` in the format Core writes when it sends a message: assembly-qualified names separated by `;`. They replace any value already in the header, such as one a transport set from a native type property. With dynamic type loading enabled, which is the default, Core loads these types by name even when nothing registered them. With dynamic type loading disabled, or in strict registered-only mode, Core resolves only registered types, so `CloudEventsFeature` also registers the mapped types. [The NServiceBus.EnclosedMessageTypes header](https://github.com/Particular/NServiceBus/blob/master/docs/enclosed-message-types.md) describes the format and how Core resolves it, and [#156](https://github.com/Particular/NServiceBus.Envelope.CloudEvents/pull/156) records both choices.
 
 The handlers write only the mapped types, not their base types and interfaces. Core still invokes message handlers for base types and interfaces, because it finds them from the resolved type.
+
+### Message type from a configured attribute
+
+`CloudEventsConfiguration.MessageTypeAttributes` names the message attributes that carry the message type, for producers that cannot put a .NET type name in the CloudEvents `type` attribute. [#193](https://github.com/Particular/NServiceBus.Envelope.CloudEvents/issues/193) records the request that prompted it.
+
+The configured attributes win over `TypeMappings`. The handlers try the names in the order given and take the first one the event carries with a value that is neither blank nor the literal `null`. In JSON structured mode, the value must also be a string; the handler skips other JSON types. A producer or transport that stringifies an absent attribute writes `null`, and the handlers treat that as not carried, as they do for `time`. That value goes to `NServiceBus.EnclosedMessageTypes` and `TypeMappings` is not consulted. When no name yields a value, the `type` attribute and `TypeMappings` decide, as they do when the setting is not configured. Recognition is unchanged: a message is taken as a CloudEvent by its content type and required attributes, not by the configured names.
+
+The handler matches each name verbatim and adds no prefix, so the attribute does not have to be a CloudEvents attribute. Include the prefix the producer uses when you want to read one:
+
+| Content mode | What the name is matched against |
+|---|---|
+| JSON structured | A top-level envelope property name |
+| HTTP binary | A header name, for example `ce-fullyqualifiedtype` |
+| AMQP binary | An application property name, for example `cloudEvents:fullyqualifiedtype` |
+
+A prefixed name reaches one binding's attributes. To read the same attribute across bindings, list each variant, for example `["ce-fullyqualifiedtype", "cloudEvents:fullyqualifiedtype"]`.
+
+Names are matched case-insensitively. The value is written as the handler holds it, so it must name types the endpoint can resolve. In HTTP binary content mode the handler decodes `ce-` header values first; see [Header mapping](#header-mapping). A name outside `ce-` is read as the transport carried it, because the binding encodes only attribute headers. The value uses the same format as a `TypeMappings` result: assembly-qualified names separated by `;`. It does not get the same registration. `CloudEventsFeature` registers the `TypeMappings` types in the `MessageMetadataRegistry`, which is what lets them resolve when dynamic type loading is disabled. A value from a configured attribute arrives per message and cannot be registered ahead of time, so with dynamic type loading disabled each type it names must already be registered, for example by its handlers. If no type resolves, the handlers do not fall back to `TypeMappings`. Core then uses its configured type-inference behavior; processing fails when inference is disabled or the selected deserializer cannot infer a type.
+
+Every content mode uses the same ordered list of names. `MessageTypeAttributes` is a `List<string>` that the endpoint fills with `Add`, like `TypeMappings`. `CloudEventsFeature` copies the list during endpoint setup, so later changes have no effect. A name that is null, empty, or only whitespace throws `ArgumentException` when the endpoint starts, and so does a name that repeats an earlier one under case-insensitive matching, because the earlier entry would shadow it. The default is an empty list, which disables the lookup.
 
 ## What the rest of the endpoint sees
 

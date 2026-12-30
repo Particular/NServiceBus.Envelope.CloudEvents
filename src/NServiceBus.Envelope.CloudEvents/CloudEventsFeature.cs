@@ -32,7 +32,8 @@ class CloudEventsFeature : Feature
             new
             {
                 RegisteredEnvelopeHandlers = unwrappersDiagnostics,
-                cloudEventsConfiguration.TypeMappings
+                cloudEventsConfiguration.TypeMappings,
+                cloudEventsConfiguration.MessageTypeAttributes
             });
     }
 }

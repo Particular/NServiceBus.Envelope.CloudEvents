@@ -233,10 +233,11 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
             }
         }
 
-        headersCopy[Headers.EnclosedMessageTypes] = ExtractType(receivedCloudEvent);
+        var messageType = ExtractType(receivedCloudEvent);
+        headersCopy[Headers.EnclosedMessageTypes] = messageType.Value;
         if (Log.IsDebugEnabled)
         {
-            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.EnclosedMessageTypes], CloudEventJsonStructuredConstants.TypeProperty, nativeMessageId);
+            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", messageType.Value, messageType.Source, nativeMessageId);
         }
 
         if (TryGetHeader(receivedCloudEvent, CloudEventJsonStructuredConstants.TimeProperty, out var timeValue)
@@ -276,10 +277,33 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
         return headersCopy;
     }
 
-    string ExtractType(CloudEventProperties receivedCloudEvent)
+    (string Value, string Source) ExtractType(CloudEventProperties receivedCloudEvent)
     {
         var cloudEventType = receivedCloudEvent[CloudEventJsonStructuredConstants.TypeProperty].GetString();
-        return config.GetEnclosedMessageTypes(cloudEventType);
+
+        return TryGetMessageTypeAttribute(receivedCloudEvent, out var attribute, out var value)
+            ? (value, attribute)
+            : (config.GetEnclosedMessageTypes(cloudEventType), CloudEventJsonStructuredConstants.TypeProperty);
+    }
+
+    bool TryGetMessageTypeAttribute(CloudEventProperties receivedCloudEvent, [MaybeNullWhen(false)] out string attribute, [MaybeNullWhen(false)] out string value)
+    {
+        foreach (var candidate in config.MessageTypeAttributes)
+        {
+            if (receivedCloudEvent.TryGetValue(candidate, out var node)
+                && node.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(node.StringValue)
+                && node.StringValue != CloudEventJsonStructuredConstants.NullLiteral)
+            {
+                attribute = candidate;
+                value = node.StringValue;
+                return true;
+            }
+        }
+
+        attribute = null;
+        value = null;
+        return false;
     }
 
     static void ExtractBody(string nativeMessageId, CloudEventProperties receivedCloudEvent, ReadOnlySpan<byte> json, IBufferWriter<byte> bodyWriter)

@@ -1,6 +1,7 @@
 ﻿namespace NServiceBus.Envelope.CloudEvents;
 
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using Extensibility;
@@ -189,10 +190,11 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
             Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.ReplyToAddress], CloudEventHttpBinaryConstants.SourceProperty, nativeMessageId);
         }
 
-        headersCopy[Headers.EnclosedMessageTypes] = ExtractType(existingHeaders);
+        var messageType = ExtractType(existingHeaders);
+        headersCopy[Headers.EnclosedMessageTypes] = messageType.Value;
         if (Log.IsDebugEnabled)
         {
-            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", headersCopy[Headers.EnclosedMessageTypes], CloudEventHttpBinaryConstants.TypeProperty, nativeMessageId);
+            Log.DebugFormat("Extracted {0} for {1} field for messageId {2}", messageType.Value, messageType.Source, nativeMessageId);
         }
 
         if (existingHeaders.TryGetValue(CloudEventHttpBinaryConstants.TimeProperty, out var time) && !string.IsNullOrEmpty(time) && time != CloudEventHttpBinaryConstants.NullLiteral)
@@ -234,10 +236,32 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
         return headersCopy;
     }
 
-    string ExtractType(IDictionary<string, string> existingHeaders)
+    (string Value, string Source) ExtractType(IDictionary<string, string> existingHeaders)
     {
         var cloudEventType = ExtractHeader(existingHeaders, CloudEventHttpBinaryConstants.TypeProperty);
-        return config.GetEnclosedMessageTypes(cloudEventType);
+
+        return TryGetMessageTypeAttribute(existingHeaders, out var attribute, out var value)
+            ? (value, attribute)
+            : (config.GetEnclosedMessageTypes(cloudEventType), CloudEventHttpBinaryConstants.TypeProperty);
+    }
+
+    bool TryGetMessageTypeAttribute(IDictionary<string, string> headers, [MaybeNullWhen(false)] out string attribute, [MaybeNullWhen(false)] out string value)
+    {
+        foreach (var candidate in config.MessageTypeAttributes)
+        {
+            if (headers.TryGetValue(candidate, out var found)
+                && !string.IsNullOrWhiteSpace(found)
+                && found != CloudEventHttpBinaryConstants.NullLiteral)
+            {
+                attribute = candidate;
+                value = found;
+                return true;
+            }
+        }
+
+        attribute = null;
+        value = null;
+        return false;
     }
 
     static string ExtractId(IDictionary<string, string> existingHeaders) =>

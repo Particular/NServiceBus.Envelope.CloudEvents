@@ -133,6 +133,104 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_use_the_configured_attribute_instead_of_the_type_mapping()
+    {
+        Payload["fullyqualifiedtype"] = "Some.Namespace.MyType, Some.Assembly";
+        UseMessageTypeAttributes("fullyqualifiedtype");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo("Some.Namespace.MyType, Some.Assembly"));
+    }
+
+    [Test]
+    public void Should_use_the_first_configured_attribute_the_message_carries()
+    {
+        Payload["fullyqualifiedtype"] = "Some.Namespace.MyType, Some.Assembly";
+        UseMessageTypeAttributes("topic", "fullyqualifiedtype");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo("Some.Namespace.MyType, Some.Assembly"));
+    }
+
+    [Test]
+    [TestCase("")]
+    [TestCase("   ")]
+    [TestCase("null")]
+    [TestCase(null)]
+    public void Should_skip_a_configured_attribute_that_carries_no_value_and_use_the_next_one(object? value)
+    {
+        Payload["topic"] = value;
+        Payload["fullyqualifiedtype"] = "Some.Namespace.MyType, Some.Assembly";
+        UseMessageTypeAttributes("topic", "fullyqualifiedtype");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo("Some.Namespace.MyType, Some.Assembly"));
+    }
+
+    [Test]
+    public void Should_skip_a_configured_attribute_that_is_not_a_string_and_use_the_next_one()
+    {
+        Payload["topic"] = new[] { "Some.Namespace.MyType" };
+        Payload["fullyqualifiedtype"] = "Some.Namespace.MyType, Some.Assembly";
+        UseMessageTypeAttributes("topic", "fullyqualifiedtype");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo("Some.Namespace.MyType, Some.Assembly"));
+    }
+
+    [Test]
+    public void Should_prefer_an_earlier_configured_attribute_over_a_later_one()
+    {
+        Payload["topic"] = "Some.Namespace.FirstType, Some.Assembly";
+        Payload["fullyqualifiedtype"] = "Some.Namespace.SecondType, Some.Assembly";
+        UseMessageTypeAttributes("topic", "fullyqualifiedtype");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo("Some.Namespace.FirstType, Some.Assembly"));
+    }
+
+    [Test]
+    public void Should_fall_back_to_the_type_mapping_when_the_configured_attribute_is_missing()
+    {
+        UseMessageTypeAttributes("fullyqualifiedtype");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+    }
+
+    [Test]
+    [TestCase("")]
+    [TestCase("   ")]
+    [TestCase("null")]
+    [TestCase(null)]
+    public void Should_fall_back_to_the_type_mapping_when_the_configured_attribute_carries_no_value(object? value)
+    {
+        Payload["fullyqualifiedtype"] = value;
+        UseMessageTypeAttributes("fullyqualifiedtype");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+    }
+
+    [Test]
+    public void Should_fall_back_to_the_type_mapping_when_the_configured_attribute_is_not_a_string()
+    {
+        Payload["fullyqualifiedtype"] = new[] { "Some.Namespace.MyType" };
+        UseMessageTypeAttributes("fullyqualifiedtype");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+    }
+
+    [Test]
     public void Should_unmarshal_regular_xml()
     {
         Payload["datacontenttype"] = "application/xml";
@@ -777,6 +875,13 @@ class StrictCloudEventJsonStructuredEnvelopeHandlerTests
             Assert.That(invalidMessageCounterSnapshot[0].Tags["nservicebus.envelope.cloud_events.received.envelope_type"],
                 Is.EqualTo(CloudEventsMetrics.CloudEventTypes.JSON_STRUCTURED_STRICT));
         });
+    }
+
+    void UseMessageTypeAttributes(params string[] attributes)
+    {
+        cloudEventsConfiguration.MessageTypeAttributes.Clear();
+        cloudEventsConfiguration.MessageTypeAttributes.AddRange(attributes);
+        EnvelopeHandler = new CloudEventJsonStructuredEnvelopeHandler(new(MeterFactory, TestEndpointName), cloudEventsConfiguration.Clone());
     }
 
     (Dictionary<string, string>, ReadOnlyMemory<byte>)? RunEnvelopHandlerTest()
