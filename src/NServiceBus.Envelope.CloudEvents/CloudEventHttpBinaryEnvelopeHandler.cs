@@ -242,7 +242,7 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
 
         return TryGetMessageTypeAttribute(existingHeaders, out var attribute, out var value)
             ? (value, attribute)
-            : (config.GetEnclosedMessageTypes(cloudEventType, null), CloudEventHttpBinaryConstants.TypeProperty);
+            : (config.GetEnclosedMessageTypes(cloudEventType), CloudEventHttpBinaryConstants.TypeProperty);
     }
 
     bool TryGetMessageTypeAttribute(IDictionary<string, string> headers, [MaybeNullWhen(false)] out string attribute, [MaybeNullWhen(false)] out string value)

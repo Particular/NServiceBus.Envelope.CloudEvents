@@ -283,7 +283,7 @@ class CloudEventJsonStructuredEnvelopeHandler(CloudEventsMetrics metrics, CloudE
 
         return TryGetMessageTypeAttribute(receivedCloudEvent, out var attribute, out var value)
             ? (value, attribute)
-            : (config.GetEnclosedMessageTypes(cloudEventType, null), CloudEventJsonStructuredConstants.TypeProperty);
+            : (config.GetEnclosedMessageTypes(cloudEventType), CloudEventJsonStructuredConstants.TypeProperty);
     }
 
     bool TryGetMessageTypeAttribute(CloudEventProperties receivedCloudEvent, [MaybeNullWhen(false)] out string attribute, [MaybeNullWhen(false)] out string value)

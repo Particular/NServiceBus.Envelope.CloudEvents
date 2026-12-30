@@ -99,7 +99,6 @@ public class CloudEventsConfiguration
         }
     }
 
-    // A null value means the CloudEvent carried no usable type, so the mapping decides.
-    internal string GetEnclosedMessageTypes(string cloudEventType, string? messageTypeAttribute) =>
-        messageTypeAttribute ?? enclosedMessageTypes.GetValueOrDefault(cloudEventType, cloudEventType);
+    internal string GetEnclosedMessageTypes(string cloudEventType) =>
+        enclosedMessageTypes.GetValueOrDefault(cloudEventType, cloudEventType);
 }
