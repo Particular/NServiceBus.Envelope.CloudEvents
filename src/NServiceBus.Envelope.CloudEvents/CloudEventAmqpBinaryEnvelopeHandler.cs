@@ -122,7 +122,7 @@ class CloudEventAmqpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
     {
         foreach (var candidate in config.MessageTypeAttributes)
         {
-            if (TryGetCloudEventHeader(headers, candidate, out var found)
+            if (headers.TryGetValue(candidate, out var found)
                 && !string.IsNullOrWhiteSpace(found)
                 && found != CloudEventAmqpBinaryConstants.NullLiteral)
             {

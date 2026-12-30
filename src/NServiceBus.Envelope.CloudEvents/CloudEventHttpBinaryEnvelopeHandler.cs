@@ -241,7 +241,7 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
         var cloudEventType = ExtractHeader(existingHeaders, CloudEventHttpBinaryConstants.TypeProperty);
 
         return TryGetMessageTypeAttribute(existingHeaders, out var attribute, out var value)
-            ? (value, CloudEventHttpBinaryConstants.HeaderPrefix + attribute)
+            ? (value, attribute)
             : (config.GetEnclosedMessageTypes(cloudEventType, null), CloudEventHttpBinaryConstants.TypeProperty);
     }
 
@@ -249,7 +249,7 @@ class CloudEventHttpBinaryEnvelopeHandler(CloudEventsMetrics metrics, CloudEvent
     {
         foreach (var candidate in config.MessageTypeAttributes)
         {
-            if (headers.TryGetValue(CloudEventHttpBinaryConstants.HeaderPrefix + candidate, out var found)
+            if (headers.TryGetValue(candidate, out var found)
                 && !string.IsNullOrWhiteSpace(found)
                 && found != CloudEventHttpBinaryConstants.NullLiteral)
             {

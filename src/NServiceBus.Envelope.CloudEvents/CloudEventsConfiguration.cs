@@ -50,15 +50,17 @@ public class CloudEventsConfiguration
     public Dictionary<string, Type[]> TypeMappings { get; }
 
     /// <summary>
-    /// Names of CloudEvents attributes that carry the NServiceBus message type, for producers that cannot put the type in
-    /// the <c>type</c> attribute. Add the names in the order the handlers should try them. The first one the CloudEvent
-    /// carries with a value that is neither blank nor the literal <c>null</c> is written to
+    /// Names of the message attributes that carry the NServiceBus message type, for producers that cannot put the type in
+    /// the CloudEvents <c>type</c> attribute. Each name is looked up as given, with no prefix added, so the attribute does
+    /// not have to be a CloudEvents attribute. Add the names in the order the handlers should try them. The first one the
+    /// message carries with a value that is neither blank nor the literal <c>null</c> is written to
     /// <c>NServiceBus.EnclosedMessageTypes</c> instead of the <see cref="TypeMappings"/> result. When no name yields a
-    /// value, the <c>type</c> attribute and <see cref="TypeMappings"/> decide. Write each name without the binding prefix:
-    /// each content mode looks it up where its binding puts extension attributes. Names are matched case-insensitively,
-    /// and the value is written as the handler holds it, so it must name a type the endpoint can resolve. In HTTP binary
-    /// content mode the header value is percent-decoded before the lookup. The names are read when the endpoint starts, so
-    /// later changes have no effect. The default is an empty list, which disables the lookup.
+    /// value, the <c>type</c> attribute and <see cref="TypeMappings"/> decide. Include the binding prefix when the producer
+    /// puts the value under one, for example <c>ce-fullyqualifiedtype</c> in HTTP binary content mode and
+    /// <c>cloudEvents:fullyqualifiedtype</c> in AMQP binary content mode. Names are matched case-insensitively, and the
+    /// value is written as the handler holds it, so it must name a type the endpoint can resolve. In HTTP binary content
+    /// mode a <c>ce-</c> header value is percent-decoded before the lookup. The names are read when the endpoint starts,
+    /// so later changes have no effect. The default is an empty list, which disables the lookup.
     /// </summary>
     /// <exception cref="ArgumentException">
     /// Thrown when the endpoint starts if a name is null, empty, or consists only of white space, or if two names name the

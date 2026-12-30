@@ -10,8 +10,9 @@ using Transport;
 // qualified name in the ce- extension header instead.
 public class When_http_binary_message_carries_message_type_in_ce_header : NServiceBusAcceptanceTest
 {
+    // The names are matched verbatim, so each one carries the ce- header prefix the producer uses.
     // The message carries only the second name, so the handler has to try each one in order.
-    static readonly string[] MessageTypeAttributes = ["topic", "fullyqualifiedtype"];
+    static readonly string[] MessageTypeAttributes = ["ce-topic", "ce-fullyqualifiedtype"];
 
     [Test]
     public async Task The_ce_header_selects_the_message_type()

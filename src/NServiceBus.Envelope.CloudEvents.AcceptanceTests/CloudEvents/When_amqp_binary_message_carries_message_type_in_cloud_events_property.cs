@@ -10,8 +10,9 @@ using Transport;
 // qualified name in a cloudEvents: application property instead.
 public class When_amqp_binary_message_carries_message_type_in_cloud_events_property : NServiceBusAcceptanceTest
 {
+    // The names are matched verbatim, so each one carries the AMQP application property prefix the producer uses.
     // The message carries only the second name, so the handler has to try each one in order.
-    static readonly string[] MessageTypeAttributes = ["topic", "fullyqualifiedtype"];
+    static readonly string[] MessageTypeAttributes = ["cloudEvents:topic", "cloudEvents:fullyqualifiedtype"];
 
     [Test]
     public async Task The_cloud_events_property_selects_the_message_type()

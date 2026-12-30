@@ -400,7 +400,7 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
     public void Should_use_the_configured_attribute_instead_of_the_type_mapping()
     {
         NativeHeaders["ce-fullyqualifiedtype"] = "Some.Namespace.MyType, Some.Assembly";
-        UseMessageTypeAttributes("fullyqualifiedtype");
+        UseMessageTypeAttributes("ce-fullyqualifiedtype");
 
         (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
 
@@ -411,7 +411,7 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
     public void Should_use_the_first_configured_attribute_the_message_carries()
     {
         NativeHeaders["ce-fullyqualifiedtype"] = "Some.Namespace.MyType, Some.Assembly";
-        UseMessageTypeAttributes("topic", "fullyqualifiedtype");
+        UseMessageTypeAttributes("ce-topic", "ce-fullyqualifiedtype");
 
         (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
 
@@ -427,7 +427,7 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
     {
         NativeHeaders["ce-topic"] = value;
         NativeHeaders["ce-fullyqualifiedtype"] = "Some.Namespace.MyType, Some.Assembly";
-        UseMessageTypeAttributes("topic", "fullyqualifiedtype");
+        UseMessageTypeAttributes("ce-topic", "ce-fullyqualifiedtype");
 
         (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
 
@@ -439,7 +439,7 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
     {
         NativeHeaders["ce-topic"] = "Some.Namespace.FirstType, Some.Assembly";
         NativeHeaders["ce-fullyqualifiedtype"] = "Some.Namespace.SecondType, Some.Assembly";
-        UseMessageTypeAttributes("topic", "fullyqualifiedtype");
+        UseMessageTypeAttributes("ce-topic", "ce-fullyqualifiedtype");
 
         (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
 
@@ -449,7 +449,7 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
     [Test]
     public void Should_fall_back_to_the_type_mapping_when_the_configured_attribute_is_missing()
     {
-        UseMessageTypeAttributes("fullyqualifiedtype");
+        UseMessageTypeAttributes("ce-fullyqualifiedtype");
 
         (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
 
@@ -464,7 +464,7 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
     public void Should_fall_back_to_the_type_mapping_when_the_configured_attribute_carries_no_value(string? value)
     {
         NativeHeaders["ce-fullyqualifiedtype"] = value;
-        UseMessageTypeAttributes("fullyqualifiedtype");
+        UseMessageTypeAttributes("ce-fullyqualifiedtype");
 
         (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
 
@@ -482,10 +482,32 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
     }
 
     [Test]
+    public void Should_not_add_a_prefix_to_the_configured_name()
+    {
+        NativeHeaders["ce-fullyqualifiedtype"] = "Some.Namespace.MyType, Some.Assembly";
+        UseMessageTypeAttributes("fullyqualifiedtype");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo(typeof(MyEvent).AssemblyQualifiedName));
+    }
+
+    [Test]
+    public void Should_read_a_header_that_is_not_a_CloudEvents_attribute()
+    {
+        NativeHeaders["x-message-type"] = "Some.Namespace.MyType, Some.Assembly";
+        UseMessageTypeAttributes("x-message-type");
+
+        (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
+
+        Assert.That(actual.Headers[Headers.EnclosedMessageTypes], Is.EqualTo("Some.Namespace.MyType, Some.Assembly"));
+    }
+
+    [Test]
     public void Should_use_the_decoded_value_of_the_configured_attribute()
     {
         NativeHeaders["ce-fullyqualifiedtype"] = "Some.Namespace.My%2BType, Some.Assembly";
-        UseMessageTypeAttributes("fullyqualifiedtype");
+        UseMessageTypeAttributes("ce-fullyqualifiedtype");
 
         (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
 
@@ -499,7 +521,7 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
     {
         NativeHeaders["ce-topic"] = value;
         NativeHeaders["ce-fullyqualifiedtype"] = "Some.Namespace.MyType, Some.Assembly";
-        UseMessageTypeAttributes("topic", "fullyqualifiedtype");
+        UseMessageTypeAttributes("ce-topic", "ce-fullyqualifiedtype");
 
         (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
 
@@ -510,7 +532,7 @@ class CloudEventHttpBinaryEnvelopeHandlerTests
     public void Should_use_a_decoded_assembly_qualified_name_from_the_configured_attribute()
     {
         NativeHeaders["ce-fullyqualifiedtype"] = "Some%2ENamespace%2EMyType,%20Some%2EAssembly";
-        UseMessageTypeAttributes("fullyqualifiedtype");
+        UseMessageTypeAttributes("ce-fullyqualifiedtype");
 
         (Dictionary<string, string> Headers, ReadOnlyMemory<byte> Body) actual = RunEnvelopHandlerTest()!.Value;
 
