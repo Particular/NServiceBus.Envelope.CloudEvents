@@ -20,6 +20,7 @@ This repository adds CloudEvents envelope support to NServiceBus. It supports re
 ## Upstream contracts
 
 - [CloudEvents 1.0.2 specification](https://github.com/cloudevents/spec/tree/v1.0.2/cloudevents) — the attributes, formats, and protocol bindings the handlers implement
+- [Google Cloud Pub/Sub binding for CloudEvents](https://github.com/googleapis/google-cloudevents/blob/c46f4c274465def833e3929844973ae9c202a850/docs/spec/pubsub.md) — the attribute naming and canonical value rules the Pub/Sub binary handler implements
 - [NServiceBus: envelope handlers](https://github.com/Particular/NServiceBus/blob/master/docs/envelope-handlers.md) — what Core guarantees to and expects from the `IEnvelopeHandler` implementations in this package
 - [NServiceBus: the NServiceBus.EnclosedMessageTypes header](https://github.com/Particular/NServiceBus/blob/master/docs/enclosed-message-types.md) — the format the handlers write for mapped types and how Core resolves it
 - [NServiceBus: for downstream components](https://github.com/Particular/NServiceBus/blob/master/docs/README.md#for-downstream-components) — every contract NServiceBus documents for downstream components
