@@ -11,6 +11,7 @@ sealed class CloudEventsMetrics : IDisposable
         internal static readonly string JSON_STRUCTURED_PERMISSIVE = "JSON_structured_permissive";
         internal static readonly string HTTP_BINARY = "HTTP_binary";
         internal static readonly string AMQP_BINARY = "AMQP_binary";
+        internal static readonly string PUBSUB_BINARY = "PubSub_binary";
     }
 
     public CloudEventsMetrics(IMeterFactory meterFactory, string endpointName)

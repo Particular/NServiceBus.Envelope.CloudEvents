@@ -6,7 +6,7 @@
 
 Core tries the handlers in order before the incoming pipeline starts, and the first handler that returns headers wins. When none matches, the message is processed as a regular NServiceBus message. [Envelope handlers](https://github.com/Particular/NServiceBus/blob/master/docs/envelope-handlers.md) describes the contract, including which receivers unwrap and how long the unwrapped body stays valid.
 
-The default order is JSON structured, HTTP binary, AMQP binary ([`EnvelopeUnwrappers.cs`](../src/NServiceBus.Envelope.CloudEvents/EnvelopeUnwrappers.cs)). Users can remove, add, and reorder entries. `CloudEventsFeature` takes a copy of the configuration during endpoint setup, so changes made after the endpoint is created have no effect.
+The default order is JSON structured, HTTP binary, AMQP binary ([`EnvelopeUnwrappers.cs`](../src/NServiceBus.Envelope.CloudEvents/EnvelopeUnwrappers.cs)). Users can remove, add, and reorder entries. The Pub/Sub binary unwrapper is not in the default list; add it with `EnvelopeUnwrappers.Add(new CloudEventPubSubBinaryEnvelopeUnwrapper())`. Without it, the HTTP binary handler still matches a Pub/Sub binary CloudEvent: the Google Pub/Sub transport maps message attributes to headers under their own names, so `ce-id` looks like an HTTP binary header. That handler percent-decodes the values, which the Pub/Sub binding does not call for. `CloudEventsFeature` takes a copy of the configuration during endpoint setup, so changes made after the endpoint is created have no effect.
 
 ## How each handler recognizes a CloudEvent
 
@@ -16,6 +16,7 @@ The default order is JSON structured, HTTP binary, AMQP binary ([`EnvelopeUnwrap
 | JSON structured, permissive | The configured `ShouldUnwrapInPermissiveMode` predicate accepts the transport headers, and the body parses as a JSON object with a `type` property that is not `null` | Returns `null`, so the next handler is tried. This includes invalid data content as described below |
 | [HTTP binary][ce-http-binary] | Headers `ce-id`, `ce-source`, and `ce-type` are present, case insensitive | Recognition fails and the handler returns `null` when a required header is missing. Throws when a `ce-` header value is not valid percent-encoded UTF-8; see [Header mapping](#header-mapping) |
 | [AMQP binary][ce-amqp-binary] | `id`, `source`, and `type` are present under the `cloudEvents:` or `cloudEvents_` prefix, case insensitive | Recognition fails and the handler returns `null` |
+| [Pub/Sub binary][ce-pubsub-binary] (opt-in) | Attributes `ce-id`, `ce-source`, and `ce-type` are present, case insensitive | Recognition fails and the handler returns `null` when a required attribute is missing |
 
 The JSON structured handler treats the data content as invalid when both `data` and a non-null `data_base64` are present, when a non-null `data_base64` is not a base64 string, when `datacontenttype` is present and is not a string or `null`, or when `data` is not a string, including `null`, and `datacontenttype` does not declare JSON (see [Body extraction](#body-extraction)).
 
@@ -33,7 +34,7 @@ Strict mode reads the content type from the headers listed in `CloudEventJsonStr
 
 ## Header mapping
 
-All three handlers start from a copy of the transport headers and then set these NServiceBus headers:
+Every handler starts from a copy of the transport headers and then sets these NServiceBus headers:
 
 | CloudEvents attribute | NServiceBus header | Notes |
 |---|---|---|
@@ -41,7 +42,7 @@ All three handlers start from a copy of the transport headers and then set these
 | [`source`][ce-source] | `NServiceBus.ReplyToAddress` | Replies are not supported; see [below](#replies) |
 | [`type`][ce-type] | `NServiceBus.EnclosedMessageTypes` | Mapped through `TypeMappings`, unless a configured attribute provides a usable value; see [Type mapping](#type-mapping) |
 | [`time`][ce-time] | `NServiceBus.TimeSent` | Converted to the NServiceBus wire format; skipped when missing, empty, or `null` |
-| [`datacontenttype`][ce-datacontenttype] | `NServiceBus.ContentType` | Structured mode reads the `datacontenttype` envelope property and defaults to `application/json` when missing, which replaces `application/cloudevents+json`. Binary modes read the transport `Content-Type` header; see [below](#content-type-in-binary-modes) |
+| [`datacontenttype`][ce-datacontenttype] | `NServiceBus.ContentType` | Structured mode reads the `datacontenttype` envelope property and defaults to `application/json` when missing, which replaces `application/cloudevents+json`. Binary modes read the protocol's content type header or attribute; see [below](#content-type-in-binary-modes) |
 
 The structured handler also copies every attribute, including [extension attributes][ce-extensions] and the attributes in the table, to a header named after the attribute in lowercase. It skips `data`, `data_base64`, and attributes whose value is `null`. Values that are not strings, such as objects, arrays, numbers, and booleans, are copied as JSON text. The AMQP binary handler keeps the `cloudEvents:` and `cloudEvents_` headers as they arrived.
 
@@ -49,13 +50,15 @@ The HTTP binary handler decodes every `ce-` header value as the [HTTP binding][c
 
 The binding requires a receiver to reject percent-encoded bytes that are not valid UTF-8, such as the overlong `%C0%A0`, a truncated sequence, or an encoded surrogate. The handler also rejects a `%` that is not followed by two hexadecimal digits, because a producer that follows the binding always encodes `%` as `%25`. In both cases the handler throws `NotSupportedException` that names the header, and counts the message as invalid. Core then tries the next handler, as described [above](#how-each-handler-recognizes-a-cloudevent).
 
+The Pub/Sub binary handler applies no decoding. The [Pub/Sub binding][ce-pubsub-binary] carries each attribute value as the CloudEvents attribute type's canonical string representation, with no encoding layer to undo, so the handler reads `ce-` attribute values exactly as the transport delivered them. `my%20file.jpg` stays `my%20file.jpg`, and a value wrapped in double quotes keeps its quotes. A `TypeMappings` key and a configured `MessageTypeAttributes` value therefore have to match the value the producer wrote, not a decoded form of it. The handler throws `FormatException` when `ce-time` is not a parseable timestamp, the same way every handler does for a bad `time`.
+
 Core reads the message ID from the unwrapped headers. Outbox deduplication therefore uses the CloudEvent `id` alone. The CloudEvents specification makes only `source` plus `id` unique, so two producers that reuse an `id` are treated as duplicates.
 
 ### Content type in binary modes
 
-In binary content mode the data content type arrives in the protocol's `Content-Type` header, which the [HTTP][ce-http-binary] and [AMQP][ce-amqp-binary] bindings map to `datacontenttype`. Both binary handlers copy `Content-Type`, matched case-insensitively, to `NServiceBus.ContentType`, and skip it when the header is absent, empty, or only whitespace. The copied value replaces one the transport already set on `NServiceBus.ContentType`. The original `Content-Type` header stays in the unwrapped headers as it arrived.
+In binary content mode the data content type arrives in the protocol's content type field, which the [HTTP][ce-http-binary] and [AMQP][ce-amqp-binary] bindings take from the `Content-Type` header and the [Pub/Sub binding][ce-pubsub-binary] takes from the `content-type` message attribute. All three map it to `datacontenttype`. The binary handlers copy the field, matched case-insensitively, to `NServiceBus.ContentType`, and skip it when it is absent, empty, or only whitespace. The copied value replaces one the transport already set on `NServiceBus.ContentType`. The original header or attribute stays in the unwrapped headers as it arrived.
 
-Core selects the serializer from `NServiceBus.ContentType`, so the copied value decides how the body is deserialized. The header name is fixed: unlike strict JSON structured mode, binary modes do not read `CloudEventJsonStructuredEnvelopeUnwrapper.ContentTypeHeaders`.
+Core selects the serializer from `NServiceBus.ContentType`, so the copied value decides how the body is deserialized. The field name is fixed: unlike strict JSON structured mode, binary modes do not read `CloudEventJsonStructuredEnvelopeUnwrapper.ContentTypeHeaders`.
 
 ## Body extraction
 
@@ -95,10 +98,11 @@ The handler matches each name verbatim and adds no prefix, so the attribute does
 | JSON structured | A top-level envelope property name |
 | HTTP binary | A header name, for example `ce-fullyqualifiedtype` |
 | AMQP binary | An application property name, for example `cloudEvents:fullyqualifiedtype` |
+| Pub/Sub binary | A message attribute name, for example `ce-fullyqualifiedtype` |
 
 A prefixed name reaches one binding's attributes. To read the same attribute across bindings, list each variant, for example `["ce-fullyqualifiedtype", "cloudEvents:fullyqualifiedtype"]`.
 
-Names are matched case-insensitively. The value is written as the handler holds it, so it must name types the endpoint can resolve. In HTTP binary content mode the handler decodes `ce-` header values first; see [Header mapping](#header-mapping). A name outside `ce-` is read as the transport carried it, because the binding encodes only attribute headers. The value uses the same format as a `TypeMappings` result: assembly-qualified names separated by `;`. It does not get the same registration. `CloudEventsFeature` registers the `TypeMappings` types in the `MessageMetadataRegistry`, which is what lets them resolve when dynamic type loading is disabled. A value from a configured attribute arrives per message and cannot be registered ahead of time, so with dynamic type loading disabled each type it names must already be registered, for example by its handlers. If no type resolves, the handlers do not fall back to `TypeMappings`. Core then uses its configured type-inference behavior; processing fails when inference is disabled or the selected deserializer cannot infer a type.
+Names are matched case-insensitively. The value is written as the handler holds it, so it must name types the endpoint can resolve. In HTTP binary content mode the handler decodes `ce-` header values first; see [Header mapping](#header-mapping). The Pub/Sub binary handler holds every value undecoded. A name outside `ce-` is read as the transport carried it, because the binding encodes only attribute headers. The value uses the same format as a `TypeMappings` result: assembly-qualified names separated by `;`. It does not get the same registration. `CloudEventsFeature` registers the `TypeMappings` types in the `MessageMetadataRegistry`, which is what lets them resolve when dynamic type loading is disabled. A value from a configured attribute arrives per message and cannot be registered ahead of time, so with dynamic type loading disabled each type it names must already be registered, for example by its handlers. If no type resolves, the handlers do not fall back to `TypeMappings`. Core then uses its configured type-inference behavior; processing fails when inference is disabled or the selected deserializer cannot infer a type.
 
 Every content mode uses the same ordered list of names. `MessageTypeAttributes` is a `List<string>` that the endpoint fills with `Add`, like `TypeMappings`. `CloudEventsFeature` copies the list during endpoint setup, so later changes have no effect. A name that is null, empty, or only whitespace throws `ArgumentException` when the endpoint starts, and so does a name that repeats an earlier one under case-insensitive matching, because the earlier entry would shadow it. The default is an empty list, which disables the lookup.
 
@@ -140,3 +144,4 @@ Core records its own envelope unwrapping metric for every handler invocation. Th
 [ce-amqp-binary]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/amqp-protocol-binding.md#31-binary-content-mode
 [ce-amqp-properties]: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/amqp-protocol-binding.md#3131-amqp-application-property-names
 [ce-amqp-properties-main]: https://github.com/cloudevents/spec/blob/4e83ab338a0ac6df750b3575e87ff7b12b8a6dc2/cloudevents/bindings/amqp-protocol-binding.md#3131-amqp-application-property-names
+[ce-pubsub-binary]: https://github.com/googleapis/google-cloudevents/blob/c46f4c274465def833e3929844973ae9c202a850/docs/spec/pubsub.md#31-binary-content-mode
